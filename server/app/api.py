@@ -11,6 +11,20 @@ from . import builder, config, modules, store
 log = logging.getLogger("api")
 MAX_BODY = 8 * 1024 * 1024
 _bots = []  # пары (bot, chat_id) для уведомлений о новых ПК
+_reg: dict[str, list[float]] = {}  # IP → времена регистраций
+
+
+def _reg_ok(ip: str) -> bool:
+    per_min = config.REG_PER_MIN
+    import time
+    now = time.time()
+    arr = [t for t in _reg.get(ip, []) if now - t < 60]
+    if len(arr) >= per_min:
+        _reg[ip] = arr
+        return False
+    arr.append(now)
+    _reg[ip] = arr
+    return True
 
 
 def register_bot(bot) -> None:
@@ -89,6 +103,8 @@ async def _json(request: web.Request) -> dict:
 
 
 async def register(request: web.Request) -> web.Response:
+    if not _reg_ok(client_ip(request)):
+        return web.json_response({"error": "too many"}, status=429)
     data = await _json(request)
     token = secrets.token_hex(24)
     res = await store.register(data, client_ip(request), token)

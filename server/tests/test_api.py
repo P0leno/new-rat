@@ -28,7 +28,7 @@ async def start_server(port: int, db_path: Path, err_path: Path) -> subprocess.P
         os.environ,
         BOT_TOKEN="", ADMIN_IDS="", HOST_SECRET="test-secret",
         BIND_HOST="127.0.0.1", BIND_PORT=str(port), DB_PATH=str(db_path),
-        TASK_TTL_SEC="1",
+        TASK_TTL_SEC="1", REG_PER_MIN="500",
     )
     err = open(err_path, "wb")
     proc = subprocess.Popen(
