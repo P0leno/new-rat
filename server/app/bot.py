@@ -477,7 +477,7 @@ class Bot:
         if not rows:
             await msg.answer("Ничего не найдено")
             return
-        lines = [f"{mark(r['last_seen'])} <code>{html.escape(r['id'])}</code> "
+        lines = [f"{mark(r['last_seen'])}{'⭐' if r['flag'] else ''} <code>{html.escape(r['id'])}</code> "
                  f"{html.escape(r['hostname'])} · {html.escape(r['username'])}" for r in rows]
         await msg.answer(f"<b>Найдено {len(rows)}</b>\n" + "\n".join(lines)[:3800],
                          reply_markup=self.agents_kb(rows[:PAGE], 0, len(rows)))
