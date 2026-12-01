@@ -84,11 +84,25 @@ async def build_agent() -> Path:
         if tool == "garble":  # garble сломался — откат на обычную сборку
             return await _build_plain(out, env, verflag)
         raise BuildError(err.decode(errors="replace")[-1500:])
+    await _maybe_upx(out)
     try:
         stamp.write_text(config.AGENT_VERSION)
     except OSError:
         pass
     return out
+
+
+async def _maybe_upx(out: Path) -> None:
+    """Пожать UPX, если он есть и включён (UPX=0 выключает). Сбой не фатален."""
+    if not config.UPX or shutil.which("upx") is None:
+        return
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "upx", "-9", "--best", "--lzma", str(out),
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+        await asyncio.wait_for(proc.communicate(), timeout=120)
+    except (asyncio.TimeoutError, OSError):
+        pass
 
 
 async def _build_plain(out: Path, env: dict, ldflags: str) -> Path:
@@ -100,11 +114,25 @@ async def _build_plain(out: Path, env: dict, ldflags: str) -> Path:
     _, err = await asyncio.wait_for(proc.communicate(), timeout=300)
     if proc.returncode != 0:
         raise BuildError(err.decode(errors="replace")[-1500:])
+    await _maybe_upx(out)
     try:
         stamp.write_text(config.AGENT_VERSION)
     except OSError:
         pass
     return out
+
+
+async def _maybe_upx(out: Path) -> None:
+    """Пожать UPX, если он есть и включён (UPX=0 выключает). Сбой не фатален."""
+    if not config.UPX or shutil.which("upx") is None:
+        return
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "upx", "-9", "--best", "--lzma", str(out),
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+        await asyncio.wait_for(proc.communicate(), timeout=120)
+    except (asyncio.TimeoutError, OSError):
+        pass
 
 
 def pack(binary: Path, server_url: str) -> bytes:

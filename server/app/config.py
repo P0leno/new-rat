@@ -47,3 +47,5 @@ VERBOSE = _bool("VERBOSE")
 # Версия агента в сборке; garble (если установлен) обфусцирует сигнатуры Go.
 AGENT_VERSION = os.getenv("AGENT_VERSION", "0.1.0")
 GARBLE = _bool("GARBLE", True)
+# UPX-сжатие собранного exe (если upx есть), заметно уменьшает размер.
+UPX = _bool("UPX", True)
