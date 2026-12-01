@@ -88,6 +88,12 @@ cd server && .venv/bin/python tests/test_api.py
 Desktop/Downloads), отбирает `key_datas` и 16-hex файлы аккаунтов, пакует zip (частями) и
 присылает оператору: локальная расшифровка через Telegram Desktop / `tdesktop` не нужна.
 
+## Разбор tdata на сервере
+
+Пришли `tdata.zip` документом — бот запомнит; `/tdata` (без пароля) или `/tdata <пароль>` —
+распакует и расшифрует. На выходе: номер аккаунта, user_id, dc и 256-байтный MTP-ключ в
+`tdata_keys.txt`. Формат tdesktop (IGE-AES, PBKDF2, magic `TDF$`), проверено раунд-трипом.
+
 ## Браузеры
 
 Кнопка «🗝 Браузеры» (`browsers`): Chrome/Edge/Brave/Yandex/Opera, профили `Default` и
