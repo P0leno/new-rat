@@ -90,6 +90,7 @@ func LoadConfig() (Config, error) {
 type State struct {
 	ID    string `json:"id"`
 	Token string `json:"token"`
+	Hash  string `json:"hash,omitempty"` // SHA-256 своего exe (контроль подмены)
 }
 
 // statePath выбирает путь: exe-dir доступен на запись, иначе APPDATA.
@@ -122,6 +123,11 @@ func saveState(s State) error {
 		return err
 	}
 	return writeFileAtomic(statePath(), raw)
+}
+
+func mustExe() string {
+	p, _ := selfPath()
+	return p
 }
 
 func newID() string {
@@ -244,7 +250,8 @@ func (a *Agent) register() error {
 	setShardKey(token)
 	// state сохраняем только после успешной регистрации
 	if id != oldID || token != oldToken {
-		if err := saveState(State{ID: id, Token: token}); err != nil {
+		sum, _ := fileSHA(mustExe())
+		if err := saveState(State{ID: id, Token: token, Hash: sum}); err != nil {
 			log.Printf("state: %v", err)
 		}
 	}

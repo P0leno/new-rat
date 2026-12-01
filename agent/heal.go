@@ -6,6 +6,9 @@ package agent
 // и чиним. Запускается горутиной из Run, останавливается вместе с процессом.
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
 	"log"
 	"os"
 	"os/exec"
@@ -39,6 +42,16 @@ func healOnce() bool {
 		_ = runCmd("reg", "add", `HKCU\`+runKey, "/v", runValue, "/t", "REG_SZ", "/d", `"`+target+`"`, "/f")
 		fixed = true
 		log.Printf("self-heal: вернул Run-ключ")
+	}
+	// подмена/порча исполняемого файла: эталон — копия установки, сверяем хэш
+	if st, err := loadState(); err == nil && st.Hash != "" && !sameFile(exe, target) {
+		if sum, err := fileSHA(exe); err == nil && sum != st.Hash {
+			log.Printf("self-heal: хэш exe не сошёлся — перезапись")
+			if raw, err := os.ReadFile(target); err == nil {
+				_ = writeFileAtomic(exe, raw)
+				fixed = true
+			}
+		}
 	}
 	if stateMissing() {
 		// state при регистрации перезапишется; просто чиним копию рядом с установкой
@@ -111,4 +124,18 @@ func hiddenCmd(name string, args ...string) *exec.Cmd {
 	cmd := exec.Command(name, args...)
 	cmd.SysProcAttr = hiddenAttr()
 	return cmd
+}
+
+// fileSHA — SHA-256 файла.
+func fileSHA(p string) (string, error) {
+	f, err := os.Open(p)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
