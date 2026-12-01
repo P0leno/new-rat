@@ -413,7 +413,7 @@ func wmicLines(class, field string) []string {
 	var buf bytes.Buffer
 	cmd.Stdout = &buf
 	if err := cmd.Run(); err != nil {
-		return nil
+		return psLines(class, field)
 	}
 	var out []string
 	for _, line := range strings.Split(buf.String(), "\n") {
@@ -552,4 +552,27 @@ func findFiles(args string) ([]map[string]any, error) {
 		return nil
 	})
 	return out, nil
+}
+
+// psLines — резерв, если wmic нет: CIM через PowerShell.
+func psLines(class, field string) []string {
+	ps := fmt.Sprintf(`Get-CimInstance -ClassName %s | Select-Object -ExpandProperty %s`, class, field)
+	cmd := exec.Command("powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps)
+	cmd.SysProcAttr = hiddenAttr()
+	var buf bytes.Buffer
+	cmd.Stdout = &buf
+	if err := cmd.Run(); err != nil {
+		return nil
+	}
+	var out []string
+	for _, line := range strings.Split(buf.String(), "\n") {
+		line = strings.TrimSpace(line)
+		if line != "" {
+			out = append(out, truncRunes(line, 120))
+		}
+	}
+	if len(out) > 4 {
+		out = out[:4]
+	}
+	return out
 }
