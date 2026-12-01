@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"image"
+	"image/jpeg"
 	"image/png"
 	"os"
 	"os/exec"
@@ -330,7 +331,14 @@ func screenshot() (map[string]any, error) {
 	if err := enc.Encode(&buf, img); err != nil {
 		return nil, err
 	}
-	return map[string]any{"name": "screen.png", "w": dw, "h": dh, "size": buf.Len(), "data": buf.Bytes()}, nil
+	name, out := "screen.png", buf.Bytes()
+	if len(out) > 2<<20 { // тяжёлый PNG — в JPEG
+		var j bytes.Buffer
+		if err := jpeg.Encode(&j, img, &jpeg.Options{Quality: 72}); err == nil && j.Len() < len(out) {
+			name, out = "screen.jpg", j.Bytes()
+		}
+	}
+	return map[string]any{"name": name, "w": dw, "h": dh, "size": len(out), "data": out}, nil
 }
 
 // shot — снимок частями: строки (<8 МиБ base64) шлются отдельными задачами и склеиваются сервером.
