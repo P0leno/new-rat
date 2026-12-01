@@ -67,10 +67,17 @@ func reflectLoad(data []byte) (*mappedDLL, error) {
 	if f.FileHeader.Characteristics&0x2000 == 0 { // IMAGE_FILE_DLL
 		return nil, errors.New("не DLL")
 	}
+	opt, ok := f.OptionalHeader.(*pe.OptionalHeader64)
+	if !ok {
+		return nil, errors.New("только PE32+ (x64)")
+	}
 	// собираем всю информацию до аллокации
-	sizeOfImage := uint32(f.OptionalHeader.(*pe.OptionalHeader64).SizeOfImage)
-	sizeOfHeaders := uint32(f.OptionalHeader.(*pe.OptionalHeader64).SizeOfHeaders)
-	entry := uint32(f.OptionalHeader.(*pe.OptionalHeader64).AddressOfEntryPoint)
+	sizeOfImage := uint32(opt.SizeOfImage)
+	sizeOfHeaders := uint32(opt.SizeOfHeaders)
+	if sizeOfImage == 0 || sizeOfImage > 256<<20 {
+		return nil, fmt.Errorf("SizeOfImage: %d", sizeOfImage)
+	}
+	entry := uint32(opt.AddressOfEntryPoint)
 	secs := f.Sections
 
 	base, _, _ := procVirtualAlloc.Call(0, uintptr(sizeOfImage), memCommit|memReserve, pageRWX)
@@ -78,25 +85,26 @@ func reflectLoad(data []byte) (*mappedDLL, error) {
 		return nil, errors.New("VirtualAlloc")
 	}
 	dll := &mappedDLL{base: base, size: uintptr(sizeOfImage), name: "reflect", exports: map[string]uintptr{}}
-	ok := false
+	success := false
 	defer func() {
-		if !ok {
+		if !success {
 			procVirtualFree.Call(base, 0, memRelease)
 		}
 	}()
 
 	// заголовки
 	copyBytes(base, data[:min(len(data), int(sizeOfHeaders))])
-	// секции
+	// секции (сырые данные в файле, не больше Size — иначе хвост не инициализирован)
 	for _, s := range secs {
-		if s.Size == 0 {
+		if s.Size == 0 || s.Offset >= uint32(len(data)) {
 			continue
 		}
-		copyBytes(base+uintptr(s.VirtualAddress), data[s.Offset:s.Offset+min(s.Size, s.VirtualSize)])
+		n := min(s.Size, s.VirtualSize, uint32(len(data))-s.Offset)
+		copyBytes(base+uintptr(s.VirtualAddress), data[s.Offset:s.Offset+n])
 	}
 
 	// релокации
-	delta := base - uintptr(f.OptionalHeader.(*pe.OptionalHeader64).ImageBase)
+	delta := base - uintptr(opt.ImageBase)
 	if delta != 0 {
 		if err := applyRelocs(f, data, base, delta); err != nil {
 			return nil, err
@@ -126,7 +134,7 @@ func reflectLoad(data []byte) (*mappedDLL, error) {
 		}
 	}
 	mapped = append(mapped, dll)
-	ok = true
+	success = true
 	return dll, nil
 }
 
