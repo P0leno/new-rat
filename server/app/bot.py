@@ -18,6 +18,24 @@ from . import builder, config, modules, store, tdata
 PAGE = 8
 # Активный ПК и ожидаемый ввод оператора (одна сессия-оператор).
 ACTIVE: dict[str, str | None] = {"agent": None, "mode": None}
+_ACTIVE_FILE = config.DATA_DIR / "active.json"
+
+
+def _load_active() -> None:
+    try:
+        ACTIVE["agent"] = json.loads(_ACTIVE_FILE.read_text()).get("agent") or None
+    except (OSError, ValueError):
+        pass
+
+
+def _save_active() -> None:
+    try:
+        _ACTIVE_FILE.write_text(json.dumps({"agent": ACTIVE["agent"]}))
+    except OSError:
+        pass
+
+
+_load_active()
 # Ожидаемый файл модуля: {"name", "version"}.
 MOD_WAIT: dict[str, str | None] = {"name": None, "version": None, "kind": None}
 # Последний полученный tdata.zip (или распакованный tdata) для разбора.
@@ -153,6 +171,7 @@ class Bot:
         else:
             ACTIVE["agent"] = agent["id"]
             ACTIVE["mode"] = None
+            _save_active()
         return agent
 
     async def agent_text(self, agent) -> str:
