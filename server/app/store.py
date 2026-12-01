@@ -202,7 +202,8 @@ async def cleanup_offline(days: int = 30) -> int:
 
 async def backup_to(path: str) -> None:
     conn = await db.open()
-    await conn.execute("VACUUM INTO ?", (path,))
+    async with db.lock:  # VACUUM не любит открытую транзакцию
+        await conn.execute("VACUUM INTO ?", (path,))
 
 
 async def add_event(agent_id: str, cmd: str) -> None:
