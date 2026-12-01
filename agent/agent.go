@@ -62,21 +62,21 @@ func LoadConfig() (Config, error) {
 		paths = append(paths, p)
 	} else {
 		for _, dir := range configDirs() {
+			paths = append(paths, filepath.Join(dir, "config.dat"))
 			paths = append(paths, filepath.Join(dir, "config.json"))
 		}
 	}
 	var firstErr error
 	for _, path := range paths {
-		raw, err := os.ReadFile(path)
+		cf, err := loadConfigFile(path)
 		if err != nil {
 			if firstErr == nil {
 				firstErr = err
 			}
+			if _, statErr := os.Stat(path); statErr == nil {
+				return Config{}, fmt.Errorf("%s: %w", path, err)
+			}
 			continue
-		}
-		var cf Config
-		if err := json.Unmarshal(raw, &cf); err != nil {
-			return Config{}, fmt.Errorf("%s: %w", path, err)
 		}
 		if cf.ServerURL == "" || cf.Secret == "" {
 			return Config{}, fmt.Errorf("%s: server_url/secret empty", path)

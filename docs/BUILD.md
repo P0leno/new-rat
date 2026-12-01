@@ -25,7 +25,9 @@ cd agent
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ../server/data/build/agent.exe ./cmd/agent
 ```
 
-Или из бота: кнопка «Собрать агент» → приходит zip с `agent.exe`, `config.json` и `state.dat`. Распаковать рядом все три файла и запустить `agent.exe`.
+Или из бота: кнопка «Собрать агент» → приходит zip с `agent.exe`, `config.dat` и `state.dat`.
+Распаковать рядом все три файла и запустить `agent.exe`. `config.dat` — обфусцированный
+(AES-GCM, ключ в exe); рядом кладётся `swarm.pub` для проверки модулей.
 
 ## Публикация
 
@@ -34,6 +36,7 @@ GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o .
 ## Заметки
 
 * Лимиты сборов — `docs_max_mb`/`steal_max_mb` в `config.json` (по умолчанию 30/200 МиБ).
+* `config.dat` ищется раньше `config.json` (старый файл тоже понимается).
 * Сейчас агент — для локальных тестов: `config.json` ищется рядом с exe, в `%APPDATA%\newrat`, в `%ProgramData%\newrat`; state и лог пишутся в `%APPDATA%\newrat\`.
 * Ограничение размера тела запроса — 8 МиБ (файлы через base64; M1 расширит).
 

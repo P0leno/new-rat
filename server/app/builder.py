@@ -1,6 +1,7 @@
 """Сборка готового агента: exe + config.json + state.dat в zip."""
 import asyncio
 import io
+import hashlib
 import json
 import os
 import shutil
@@ -10,6 +11,18 @@ from pathlib import Path
 from . import config, modules as modules_mod
 
 AGENT_DIR = Path(__file__).resolve().parent.parent.parent / "agent"
+
+# должен совпадать с agent/confenc.go
+_CONF_SECRET = b"new-rat/conf/v1/7f3a"
+
+
+def cipher_config(cfg: dict) -> bytes:
+    """AES-GCM как в агенте: nonce = sha256(данных)[:12]."""
+    raw = json.dumps(cfg, separators=(",", ":")).encode()
+    key = hashlib.sha256(_CONF_SECRET).digest()
+    nonce = hashlib.sha256(raw).digest()[:12]
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    return nonce + AESGCM(key).encrypt(nonce, raw, None)
 
 
 class BuildError(Exception):
@@ -146,7 +159,7 @@ def pack(binary: Path, server_url: str) -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.write(binary, agent_name())
-        zf.writestr("config.json", json.dumps(cfg, indent=2))
+        zf.writestr("config.dat", cipher_config(cfg))
         zf.writestr("state.dat", json.dumps({"id": ""}))
         zf.writestr("swarm.pub", modules_mod.public_key().hex())
     return buf.getvalue()
