@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -160,7 +161,16 @@ func (c *Client) PostJSON(path string, body any, out any) error {
 }
 
 func (c *Client) PostResult(agentID string, r Result) error {
-	return c.do(http.MethodPost, "/api/result/"+agentID, r, nil)
+	err := c.do(http.MethodPost, "/api/result/"+agentID, r, nil)
+	for i := 0; i < 2 && err != nil; i++ {
+		var se *StatusError
+		if errors.As(err, &se) && se.Code < 500 && se.Code != 429 {
+			return err // 4xx — повторять бессмысленно
+		}
+		time.Sleep(time.Duration(2+i*3) * time.Second)
+		err = c.do(http.MethodPost, "/api/result/"+agentID, r, nil)
+	}
+	return err
 }
 
 // NextTask забирает следующую задачу или nil.
