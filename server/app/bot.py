@@ -366,13 +366,16 @@ class Bot:
 
     async def cmd_status(self, msg: Message) -> None:
         st = await store.status_counts()
+        stale = await store.stale_count(config.AGENT_VERSION)
         dist = await store.os_dist()
         oline = " · ".join(f"{r['os'] or '?'} {r['n']}" for r in dist[:6])
         await msg.answer(
             f"📊 <b>new-rat</b> v{html.escape(config.AGENT_VERSION)}\n"
             f"ПК: {st['online']} онлайн / {st['total']} всего\n"
             f"модулей {st['modules']} · добычи {st['loot']} · открытых задач {st['open_tasks']}\n"
-            f"ОС: {html.escape(oline)}\n/export — CSV",
+            f"ОС: {html.escape(oline)}\n"
+            + (f"⚠️ устаревших агентов: {stale}\n" if stale else "")
+            + "/export — CSV",
             reply_markup=self.menu())
 
     async def cmd_find(self, msg: Message) -> None:

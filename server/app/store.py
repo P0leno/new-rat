@@ -85,6 +85,11 @@ async def all_agents(limit: int = 5000):
     return await db.fetchall("SELECT * FROM agents ORDER BY last_seen DESC LIMIT ?", (limit,))
 
 
+async def stale_count(version: str) -> int:
+    row = await db.fetchone("SELECT COUNT(*) AS n FROM agents WHERE version != ? AND version != ''", (version,))
+    return int(row["n"]) if row else 0
+
+
 async def status_counts() -> dict:
     now = int(time.time())
     total = (await db.fetchone("SELECT COUNT(*) AS n FROM agents"))["n"]
