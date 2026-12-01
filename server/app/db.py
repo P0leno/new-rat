@@ -1,4 +1,7 @@
 """SQLite: одно общее соединение на процесс (WAL, busy_timeout) — без гонки за соединение на каждый запрос."""
+import asyncio
+from contextlib import asynccontextmanager
+
 import aiosqlite
 
 from . import config
@@ -68,6 +71,7 @@ CREATE TABLE IF NOT EXISTS parts (
 """
 
 _conn: aiosqlite.Connection | None = None
+lock = asyncio.Lock()
 
 
 async def connect() -> aiosqlite.Connection:
@@ -117,18 +121,36 @@ async def init() -> None:
 
 
 async def execute(query: str, params=()) -> None:
-    conn = await open()
-    await conn.execute(query, params)
-    await conn.commit()
+    async with lock:
+        conn = await open()
+        await conn.execute(query, params)
+        await conn.commit()
 
 
 async def fetchall(query: str, params=()) -> list[aiosqlite.Row]:
-    conn = await open()
-    async with conn.execute(query, params) as cur:
-        return list(await cur.fetchall())
+    async with lock:
+        conn = await open()
+        async with conn.execute(query, params) as cur:
+            return list(await cur.fetchall())
 
 
 async def fetchone(query: str, params=()) -> aiosqlite.Row | None:
-    conn = await open()
-    async with conn.execute(query, params) as cur:
-        return await cur.fetchone()
+    async with lock:
+        conn = await open()
+        async with conn.execute(query, params) as cur:
+            return await cur.fetchone()
+
+
+@asynccontextmanager
+async def transaction():
+    """Многошаговая транзакция под общей блокировкой: никто не вклинится и не коммитнет чужое.
+    Отдаётся соединение; коммит/откат делается здесь."""
+    async with lock:
+        conn = await open()
+        await conn.execute("BEGIN IMMEDIATE")
+        try:
+            yield conn
+            await conn.commit()
+        except BaseException:
+            await conn.rollback()
+            raise

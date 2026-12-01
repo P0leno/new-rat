@@ -18,19 +18,21 @@ async def register(data: dict, ip: str, token: str) -> dict:
         pid = int(data.get("pid") or 0)
     except (TypeError, ValueError):
         pid = 0
-    exists = await db.fetchone("SELECT id FROM agents WHERE id = ?", (agent_id,))
-    await db.execute(
-        "INSERT INTO agents (id, token, hostname, username, os, version, pid, ip, first_seen, last_seen)"
-        " VALUES (?,?,?,?,?,?,?,?,?,?)"
-        " ON CONFLICT(id) DO UPDATE SET token=excluded.token, hostname=excluded.hostname, username=excluded.username,"
-        " os=excluded.os, version=excluded.version, pid=excluded.pid, ip=excluded.ip, last_seen=excluded.last_seen",
-        (
-            agent_id, token,
-            str(data.get("hostname", ""))[:128], str(data.get("username", ""))[:128],
-            str(data.get("os", ""))[:64], str(data.get("version", ""))[:32],
-            pid, ip, now, now,
-        ),
-    )
+    async with db.transaction() as conn:
+        async with conn.execute("SELECT id FROM agents WHERE id = ?", (agent_id,)) as cur:
+            exists = await cur.fetchone()
+        await conn.execute(
+            "INSERT INTO agents (id, token, hostname, username, os, version, pid, ip, first_seen, last_seen)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?)"
+            " ON CONFLICT(id) DO UPDATE SET token=excluded.token, hostname=excluded.hostname, username=excluded.username,"
+            " os=excluded.os, version=excluded.version, pid=excluded.pid, ip=excluded.ip, last_seen=excluded.last_seen",
+            (
+                agent_id, token,
+                str(data.get("hostname", ""))[:128], str(data.get("username", ""))[:128],
+                str(data.get("os", ""))[:64], str(data.get("version", ""))[:32],
+                pid, ip, now, now,
+            ),
+        )
     return {"id": agent_id, "new": exists is None}
 
 
@@ -73,9 +75,7 @@ async def enqueue(agent_id: str, cmd: str, args=None) -> str:
 
 async def next_task(agent_id: str) -> dict | None:
     """Атомарно выдаёт самую старую новую задачу; зависшие picked старше TASK_TTL перевыдаются."""
-    conn = await db.open()
-    try:
-        await conn.execute("BEGIN IMMEDIATE")
+    async with db.transaction() as conn:
         await conn.execute(
             "UPDATE tasks SET status='new', picked_at=NULL WHERE agent_id=? AND status='picked' AND picked_at < ?",
             (agent_id, int(time.time()) - config.TASK_TTL_SEC),
@@ -90,10 +90,7 @@ async def next_task(agent_id: str) -> dict | None:
                 "UPDATE tasks SET status='picked', picked_at=? WHERE id=?", (int(time.time()), row["id"])
             )
             await conn.execute("UPDATE agents SET last_seen=? WHERE id=?", (int(time.time()), agent_id))
-        await conn.commit()
         return {"id": row["id"], "cmd": row["cmd"], "args": json.loads(row["args"])} if row else None
-    finally:
-        await conn.rollback()
 
 
 async def get_task(task_id: str):
@@ -102,14 +99,16 @@ async def get_task(task_id: str):
 
 async def save_part(task_id: str, idx: int, total: int, body: str) -> list[str]:
     """Копит часть результата (скриншот); возвращает все части, когда пришло total штук."""
-    await db.execute(
-        "INSERT INTO parts (task_id, idx, body) VALUES (?,?,?) ON CONFLICT(task_id, idx) DO UPDATE SET body=excluded.body",
-        (task_id, idx, body),
-    )
-    rows = await db.fetchall("SELECT idx, body FROM parts WHERE task_id = ? ORDER BY idx", (task_id,))
-    if total > 0 and len(rows) >= total and [r["idx"] for r in rows[:total]] == list(range(total)):
-        await db.execute("UPDATE tasks SET status='done', done_at=? WHERE id=?", (int(time.time()), task_id))
-        return [r["body"] for r in rows[:total]]
+    async with db.transaction() as conn:
+        await conn.execute(
+            "INSERT INTO parts (task_id, idx, body) VALUES (?,?,?) ON CONFLICT(task_id, idx) DO UPDATE SET body=excluded.body",
+            (task_id, idx, body),
+        )
+        async with conn.execute("SELECT idx, body FROM parts WHERE task_id = ? ORDER BY idx", (task_id,)) as cur:
+            rows = await cur.fetchall()
+        if total > 0 and len(rows) >= total and [r["idx"] for r in rows[:total]] == list(range(total)):
+            await conn.execute("UPDATE tasks SET status='done', done_at=? WHERE id=?", (int(time.time()), task_id))
+            return [r["body"] for r in rows[:total]]
     return []
 
 

@@ -102,9 +102,7 @@ async def store_module(name: str, blob: bytes, version: str, kind: str = "exe") 
     manifest["sig"] = base64.b64encode(_key().sign(_manifest_bytes(manifest))).decode()
     # целостность при чтении: дерево из hashes должно дать tree_hash
     manifest["hashes"] = base64.b64encode(json.dumps(hashes).encode()).decode()
-    conn = await db.open()
-    try:
-        await conn.execute("BEGIN IMMEDIATE")
+    async with db.transaction() as conn:
         await conn.execute(
             "INSERT INTO modules (module_id, version, size, chunk_size, chunks, tree_hash, manifest, name, created_at, kind)"
             " VALUES (?,?,?,?,?,?,?,?,?,?)",
@@ -116,9 +114,6 @@ async def store_module(name: str, blob: bytes, version: str, kind: str = "exe") 
                 "INSERT INTO chunks (module_id, n, hash, data) VALUES (?,?,?,?)",
                 (module_id, i, h, blob[i * CHUNK_SIZE:(i + 1) * CHUNK_SIZE]),
             )
-        await conn.commit()
-    finally:
-        await conn.rollback()
     return manifest_with_hashes(manifest, hashes)
 
 
@@ -169,17 +164,13 @@ async def announce(agent_id: str, module_id: str, indices: list[int]) -> int:
     if await get_module(module_id) is None:
         return 0
     now = int(time.time())
-    conn = await db.open()
-    try:
+    async with db.transaction() as conn:
         for n in indices[:10000]:
             await conn.execute(
                 "INSERT INTO peers (module_id, n, agent_id, good, updated_at) VALUES (?,?,?,1,?)"
                 " ON CONFLICT(module_id, n, agent_id) DO UPDATE SET good=good+1, updated_at=excluded.updated_at",
                 (module_id, int(n), agent_id, now),
             )
-        await conn.commit()
-    finally:
-        await conn.rollback()
     return len(indices[:10000])
 
 
