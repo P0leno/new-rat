@@ -15,7 +15,7 @@ PAGE = 8
 # Активный ПК и ожидаемый ввод оператора (одна сессия-оператор).
 ACTIVE: dict[str, str | None] = {"agent": None, "mode": None}
 # Ожидаемый файл модуля: {"name", "version"}.
-MOD_WAIT: dict[str, str | None] = {"name": None, "version": None}
+MOD_WAIT: dict[str, str | None] = {"name": None, "version": None, "kind": None}
 
 
 def short(s: str, n: int = 30) -> str:
@@ -77,6 +77,7 @@ class Bot:
             [btn("🖥 Железо", f"hw:{aid}"), btn("📝 Заметка", f"note:{aid}")],
             [btn("⚙️ kill PID", f"kill:{aid}"), btn("📦 Модули", f"mods:{aid}")],
             [btn("😴 Сон", f"sleep:{aid}"), btn("🔁 Переустановить", f"install:{aid}")],
+            [btn("▶️ Запустить модуль", f"run:{aid}")],
         ])
 
     # ---------- служебное ----------
@@ -189,7 +190,7 @@ class Bot:
             if not rows:
                 return "модулей нет"
             return "\n".join(
-                f"{m.get('id')}  v{m.get('version')}  чанков {m.get('chunks')}/{m.get('size')} Б"
+                f"{m.get('id')}  v{m.get('version')} {m.get('kind', '')}  чанков {m.get('chunks')}/{m.get('size')} Б"
                 + ("  ✅" if m.get("saved") else "")
                 + (f"  ❌ {m.get('error')}" if m.get("error") else "")
                 for m in rows
@@ -213,19 +214,24 @@ class Bot:
     async def cmd_modules(self, msg: Message) -> None:
         rows = await modules.list_modules()
         if not rows:
-            await msg.answer("Модулей нет. Пришли файл под подписью: /module <имя> [ver]")
+            await msg.answer("Модулей нет. Пришли файл под подписью: /module <имя> [ver] [exe|dll]")
             return
-        lines = [f"<code>{r['module_id']}</code> {html.escape(r['name'])} v{html.escape(r['version'])} · {r['size']} Б" for r in rows]
+        lines = [f"<code>{r['module_id']}</code> {html.escape(r['name'])} v{html.escape(r['version'])} [{html.escape(r['kind'])}] · {r['size']} Б" for r in rows]
         await msg.answer("<b>Модули</b>\n" + "\n".join(lines))
 
     async def cmd_module(self, msg: Message) -> None:
         parts = (msg.text or "").split()
         MOD_WAIT["name"] = parts[1][:64] if len(parts) > 1 else "module"
         MOD_WAIT["version"] = parts[2][:32] if len(parts) > 2 else "0.1.0"
-        await msg.answer(f"📦 Пришли следующий файл — он станет модулем «{html.escape(MOD_WAIT['name'])}». /cancel — отмена.")
+        MOD_WAIT["kind"] = parts[3].lower() if len(parts) > 3 and parts[3].lower() in {"exe", "dll"} else "exe"
+        await msg.answer(
+            f"📦 Пришли следующий файл — он станет модулем «{html.escape(MOD_WAIT['name'])}» "
+            f"({MOD_WAIT['kind']}). /cancel — отмена."
+        )
 
     async def cmd_cancel(self, msg: Message) -> None:
         MOD_WAIT["name"] = None
+        MOD_WAIT["kind"] = None
         await msg.answer("Отменено")
 
     async def cmd_mdelete(self, msg: Message) -> None:
@@ -323,7 +329,32 @@ class Bot:
         if await self.agent_or_alert(cq) is None:
             return
         ACTIVE["mode"] = "module"
-        await self.say(cq, "📦 Список локальных — пусто; ID модуля для загрузки:")
+        await self.say(cq, "📦 ID модуля для загрузки к агентам:")
+
+    async def cb_run(self, cq: CallbackQuery) -> None:
+        await cq.answer()
+        if await self.agent_or_alert(cq) is None:
+            return
+        rows = await modules.list_modules()
+        if not rows:
+            await self.say(cq, "Модулей нет: /module <имя> [ver] [exe|dll], затем файл")
+            return
+        ACTIVE["mode"] = "run"
+        lines = [f"<code>{r['module_id']}</code> {html.escape(r['name'])} [{html.escape(r['kind'])}]" for r in rows[:20]]
+        await self.say(cq, "▶️ ID модуля для запуска:\n" + "\n".join(lines))
+
+    async def on_run(self, msg: Message) -> None:
+        if msg.text is None:
+            return
+        agent_id = ACTIVE["agent"]
+        if not agent_id:
+            await msg.answer("Открой ПК: /menu")
+            return
+        ACTIVE["mode"] = None
+        mid = msg.text.strip().split()[0]
+        row = await modules.get_module(mid)
+        label = f"▶️ {row['name']} v{row['version']}" if row else f"▶️ {mid}"
+        await self.run_task(msg, agent_id, "module_run", {"module_id": mid}, label=label)
 
     async def on_module(self, msg: Message) -> None:
         if msg.text is None:
@@ -410,6 +441,8 @@ class Bot:
             await self.on_module(msg)
         elif mode == "sleep":
             await self.on_sleep(msg)
+        elif mode == "run":
+            await self.on_run(msg)
         else:
             await self.on_shell(msg)
 
@@ -477,11 +510,12 @@ class Bot:
         if MOD_WAIT["name"]:
             # файл-модуль
             name, version = MOD_WAIT["name"], MOD_WAIT["version"] or "0.1.0"
-            MOD_WAIT["name"] = None
+            kind = MOD_WAIT["kind"] or "exe"
+            MOD_WAIT["name"] = MOD_WAIT["kind"] = None
             doc = await self.tg.download(msg.document)
-            manifest = await modules.store_module(name, doc.read(), version)
+            manifest = await modules.store_module(name, doc.read(), version, kind)
             await msg.answer(
-                f"📦 <code>{html.escape(manifest['module_id'])}</code> · v{html.escape(version)} · "
+                f"📦 <code>{html.escape(manifest['module_id'])}</code> · v{html.escape(version)} · [{kind}] · "
                 f"{manifest['chunks']} чанков · {manifest['size']} Б"
             )
             return
@@ -524,6 +558,7 @@ def build_router(bot: Bot) -> Router:
     r.callback_query(F.data.startswith("mods:"))(bot.cb_mods)
     r.callback_query(F.data.startswith("sleep:"))(bot.cb_sleep)
     r.callback_query(F.data.startswith("install:"))(bot.cb_install)
+    r.callback_query(F.data.startswith("run:"))(bot.cb_run)
     r.callback_query(F.data.startswith("note:"))(bot.cb_note)
     r.callback_query(F.data.startswith("kill:"))(bot.cb_kill)
     return r

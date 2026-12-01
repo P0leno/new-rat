@@ -34,6 +34,7 @@ CREATE INDEX IF NOT EXISTS idx_tasks_agent_status ON tasks(agent_id, status, cre
 CREATE TABLE IF NOT EXISTS modules (
     module_id   TEXT PRIMARY KEY,
     version     TEXT NOT NULL,
+    kind        TEXT NOT NULL DEFAULT 'exe',
     size        INTEGER NOT NULL,
     chunk_size  INTEGER NOT NULL,
     chunks      INTEGER NOT NULL,
@@ -105,6 +106,11 @@ async def init() -> None:
                          ("flag", "TEXT NOT NULL DEFAULT ''")):
             if col not in cols:
                 await conn.execute(f"ALTER TABLE agents ADD COLUMN {col} {ddl}")
+        # kind модуля появился в M3
+        async with conn.execute("PRAGMA table_info(modules)") as cur:
+            mcols = {row[1] for row in await cur.fetchall()}
+        if "kind" not in mcols:
+            await conn.execute("ALTER TABLE modules ADD COLUMN kind TEXT NOT NULL DEFAULT 'exe'")
         await conn.commit()
     finally:
         await conn.close()

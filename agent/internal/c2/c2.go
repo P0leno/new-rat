@@ -172,16 +172,17 @@ func (c *Client) NextTask(agentID string) (*Task, error) {
 
 // ModuleManifest — подписанный манифест модуля (поля протокола SWARM).
 type ModuleManifest struct {
-	ModuleID  string   `json:"module_id"`
-	Name      string   `json:"name"`
-	Version   string   `json:"version"`
-	Size      int64    `json:"size"`
-	ChunkSize int      `json:"chunk_size"`
-	Chunks    int      `json:"chunks"`
-	TreeHash  string   `json:"tree_hash"`
-	Pub       string   `json:"pub"`
-	Sig       string   `json:"sig"`
-	Hashes    []string `json:"hashes"`
+	ModuleID  string `json:"module_id"`
+	Name      string `json:"name"`
+	Version   string `json:"version"`
+	Kind      string `json:"kind"`
+	Size      int64  `json:"size"`
+	ChunkSize int    `json:"chunk_size"`
+	Chunks    int    `json:"chunks"`
+	TreeHash  string `json:"tree_hash"`
+	Pub       string `json:"pub"`
+	Sig       string `json:"sig"`
+	Hashes    string `json:"hashes"` // base64(JSON []string) — как в подписи
 }
 
 // Meta — манифест + карта чанк → узлы.

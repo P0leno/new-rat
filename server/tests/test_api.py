@@ -136,6 +136,17 @@ async def main():
         assert status == 200, body
         man = json.loads(body)
         module_id = man["module_id"]
+
+        # kind: dll принимается, мусор — 400, в мете kind подписан
+        status, body = await call(s, "POST", "/api/modules?name=d&kind=dll", data=b"MZx")
+        assert status == 200, body
+        dll_id = json.loads(body)["module_id"]
+        status, body = await call(s, "GET", f"/api/swarm/meta/{dll_id}")
+        assert json.loads(body)["manifest"]["kind"] == "dll"
+        status, body = await call(s, "POST", "/api/modules?kind=sys", data=b"MZx")
+        assert status == 400, (status, body)
+        status, body = await call(s, "GET", "/api/modules")
+        assert dll_id in body and "dll" in body
         status, body = await call(s, "GET", f"/api/swarm/meta/{module_id}")
         assert status == 200
         meta = json.loads(body)

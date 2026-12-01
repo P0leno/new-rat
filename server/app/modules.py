@@ -83,7 +83,7 @@ def verify_manifest(m: dict) -> None:
         raise ModuleError("manifest: дерево хэшей не сходится")
 
 
-async def store_module(name: str, blob: bytes, version: str) -> dict:
+async def store_module(name: str, blob: bytes, version: str, kind: str = "exe") -> dict:
     if not blob:
         raise ModuleError("пустой модуль")
     module_id = secrets.token_hex(8)
@@ -92,6 +92,7 @@ async def store_module(name: str, blob: bytes, version: str) -> dict:
         "module_id": module_id,
         "name": name,
         "version": version,
+        "kind": kind,
         "size": len(blob),
         "chunk_size": CHUNK_SIZE,
         "chunks": len(hashes),
@@ -105,10 +106,10 @@ async def store_module(name: str, blob: bytes, version: str) -> dict:
     try:
         await conn.execute("BEGIN IMMEDIATE")
         await conn.execute(
-            "INSERT INTO modules (module_id, version, size, chunk_size, chunks, tree_hash, manifest, name, created_at)"
-            " VALUES (?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO modules (module_id, version, size, chunk_size, chunks, tree_hash, manifest, name, created_at, kind)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?)",
             (module_id, version, len(blob), CHUNK_SIZE, len(hashes), manifest["tree_hash"],
-             json.dumps(manifest).encode(), name, int(time.time())),
+             json.dumps(manifest).encode(), name, int(time.time()), kind),
         )
         for i, h in enumerate(hashes):
             await conn.execute(
@@ -132,7 +133,7 @@ async def get_module(module_id: str):
 
 
 async def list_modules() -> list:
-    return await db.fetchall("SELECT module_id, name, version, size, chunks, created_at FROM modules ORDER BY created_at DESC")
+    return await db.fetchall("SELECT module_id, name, version, kind, size, chunks, created_at FROM modules ORDER BY created_at DESC")
 
 
 async def delete_module(module_id: str) -> bool:
