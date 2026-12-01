@@ -331,7 +331,7 @@ class Bot:
     async def cmd_start(self, msg: Message) -> None:
         total = await store.count_agents()
         online = sum(1 for a in await store.list_agents(200) if store.is_online(a["last_seen"]))
-        await msg.answer(f"🐀 <b>new-rat</b>\n🟢 {online} / {total} ПК", reply_markup=self.menu())
+        await msg.answer(f"🐀 <b>new-rat</b>\n🟢 {online} / {total} ПК · /help", reply_markup=self.menu())
 
     async def cb_loot_all(self, cq: CallbackQuery) -> None:
         await cq.answer()
