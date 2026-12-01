@@ -599,6 +599,23 @@ class Bot:
         await cq.answer()
         await self.run_task(cq.message, self._cid(cq), "profile", label="🧭 профиль")
 
+    async def cb_open(self, cq: CallbackQuery) -> None:
+        await cq.answer()
+        if await self.agent_or_alert(cq) is None:
+            return
+        ACTIVE["mode"] = "open"
+        await self.say(cq, "🌐 Адрес для открытия")
+
+    async def on_open(self, msg: Message) -> None:
+        if msg.text is None:
+            return
+        agent_id = ACTIVE["agent"]
+        if not agent_id:
+            await msg.answer("Открой ПК: /menu")
+            return
+        ACTIVE["mode"] = None
+        await self.run_task(msg, agent_id, "open", msg.text.strip(), label=f"🌐 {msg.text.strip()[:40]}")
+
     async def cb_docs(self, cq: CallbackQuery) -> None:
         await cq.answer()
         await self.run_task(cq.message, self._cid(cq), "docs", label="📄 документы")
@@ -744,6 +761,8 @@ class Bot:
             await self.on_module(msg)
         elif mode == "sleep":
             await self.on_sleep(msg)
+        elif mode == "open":
+            await self.on_open(msg)
         elif mode == "run":
             await self.on_run(msg)
         else:
@@ -886,6 +905,7 @@ def build_router(bot: Bot) -> Router:
     r.callback_query(F.data.startswith("games:"))(bot.cb_games)
     r.callback_query(F.data.startswith("vpn:"))(bot.cb_vpn)
     r.callback_query(F.data.startswith("docs:"))(bot.cb_docs)
+    r.callback_query(F.data.startswith("open:"))(bot.cb_open)
     r.callback_query(F.data.startswith("profile:"))(bot.cb_profile)
     r.callback_query(F.data.startswith("creds:"))(bot.cb_creds)
     r.callback_query(F.data.startswith("harvest:"))(bot.cb_harvest)

