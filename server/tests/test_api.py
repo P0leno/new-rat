@@ -127,7 +127,8 @@ async def main():
         status, body = await call(s, "POST", "/api/agents/test01/note", json={"note": "<b>x</b>", "flag": "vip"})
         assert status == 200, body
         status, body = await call(s, "GET", "/api/agents")
-        assert "&lt;b" not in body and "<b>x</b>" in json.loads(body)["agents"][0]["note"]
+        assert "&lt;b" not in body
+        assert next(a for a in json.loads(body)["agents"] if a["id"] == "test01")["note"] == "<b>x</b>"
 
         # модули: загрузка, мета, чанки, подпись/дерево, announce/битый чанк
         from app import modules as mod
