@@ -432,10 +432,21 @@ class Bot:
                     if resp.status != 200:
                         await msg.answer(f"❌ HTTP {resp.status}")
                         return
-                    blob = await resp.content.read(32 << 20 + 1)
-                    if len(blob) > 32 << 20:
+                    limit = 32 << 20
+                    chunks = []
+                    size = 0
+                    while True:
+                        chunk = await resp.content.read(1 << 20)
+                        if not chunk:
+                            break
+                        size += len(chunk)
+                        if size > limit:
+                            break
+                        chunks.append(chunk)
+                    if size > limit:
                         await msg.answer("❌ больше 32 МиБ")
                         return
+                    blob = b"".join(chunks)
             except aiohttp.ClientError as exc:
                 await msg.answer(f"❌ {html.escape(str(exc))}")
                 return
