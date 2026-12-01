@@ -54,8 +54,12 @@ async def auth(request: web.Request, handler):
 async def errors(request: web.Request, handler):
     try:
         return await handler(request)
-    except web.HTTPException:
-        raise
+    except web.HTTPException as exc:
+        if exc.content_type == "application/json":
+            raise
+        # json_response сам ставит Content-Type — из заголовков исключения его убираем
+        headers = {k: v for k, v in exc.headers.items() if k.lower() != "content-type"}
+        return web.json_response({"error": exc.reason}, status=exc.status, headers=headers)
     except Exception as exc:
         log.exception("handler")
         return web.json_response({"error": str(exc)[:300]}, status=500)
@@ -65,8 +69,15 @@ async def health(_: web.Request) -> web.Response:
     return web.json_response({"ok": True})
 
 
+async def _json(request: web.Request) -> dict:
+    try:
+        return await request.json()
+    except (ValueError, TypeError):
+        raise web.HTTPBadRequest(reason="invalid json")
+
+
 async def register(request: web.Request) -> web.Response:
-    data = await request.json()
+    data = await _json(request)
     token = secrets.token_hex(24)
     res = await store.register(data, client_ip(request), token)
     if res["new"]:
@@ -85,7 +96,7 @@ async def task(request: web.Request) -> web.Response:
 
 
 async def result(request: web.Request) -> web.Response:
-    data = await request.json()
+    data = await _json(request)
     task_id = str(data.get("task_id", ""))
     t = await store.get_task(task_id)
     if t is None:
@@ -100,7 +111,7 @@ async def result(request: web.Request) -> web.Response:
 async def build(request: web.Request) -> web.Response:
     url = request.query.get("url") or None
     if url and urlparse(url).scheme not in {"http", "https"}:
-        return web.Response(status=400, text="url: только http/https")
+        return web.json_response({"error": "url: только http/https"}, status=400)
     try:
         data = await builder.build_zip(url)
     except builder.BuildError as exc:

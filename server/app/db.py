@@ -62,6 +62,11 @@ async def init() -> None:
     conn = await connect()
     try:
         await conn.executescript(SCHEMA)
+        # миграция старых БД: per-agent токен появился после M0
+        async with conn.execute("PRAGMA table_info(agents)") as cur:
+            cols = {row[1] for row in await cur.fetchall()}
+        if "token" not in cols:
+            await conn.execute("ALTER TABLE agents ADD COLUMN token TEXT NOT NULL DEFAULT ''")
         await conn.commit()
     finally:
         await conn.close()

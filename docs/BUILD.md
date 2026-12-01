@@ -33,11 +33,15 @@ GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o .
 
 ## Заметки
 
-* Сейчас агент — для локальных тестов: `config.json` лежит рядом с exe.
+* Сейчас агент — для локальных тестов: `config.json` ищется рядом с exe, в `%APPDATA%\newrat`, в `%ProgramData%\newrat`; state и лог пишутся в `%APPDATA%\newrat\`.
 * Ограничение размера тела запроса — 8 МиБ (файлы через base64; M1 расширит).
 
 ## Проверка API
 
+Самодостаточно: тест сам поднимает сервер на свободном порту с временной БД.
+
 ```bash
-cd server && BASE=http://127.0.0.1:8099 .venv/bin/python tests/test_api.py
+cd server && .venv/bin/python tests/test_api.py
 ```
+
+Если сервер и БД уже подняты снаружи, задайте `BASE` (и `PORT` для запуска) — тест их не трогает.

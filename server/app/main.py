@@ -34,8 +34,6 @@ async def main() -> None:
         dp = Dispatcher()
         dp.include_router(botmod.build_router(ui))
         api.register_bot(ui)
-        dp.message.register(ui.on_shell, lambda m: botmod.ACTIVE["agent"] and m.text and not m.text.startswith("/"))
-        dp.message.register(ui.on_upload, lambda m: botmod.ACTIVE["agent"] and m.document is not None)
 
     try:
         if dp is not None:

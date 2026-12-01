@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"time"
 )
@@ -42,10 +43,26 @@ type nextResp struct {
 	Task *Task `json:"task"`
 }
 
+type registerResp struct {
+	ID    string `json:"id"`
+	Token string `json:"token"`
+}
+
+// StatusError — ответ сервера не 200.
+type StatusError struct {
+	Code int
+	Msg  string
+}
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("http %d: %s", e.Code, e.Msg)
+}
+
 // Client — базовый HTTPS-клиент C2.
 type Client struct {
 	base   string
 	secret string
+	key    string // per-agent токен из register
 	http   *http.Client
 }
 
@@ -56,6 +73,7 @@ func New(base, secret string) *Client {
 		http: &http.Client{
 			Timeout: 30 * time.Second,
 			Transport: &http.Transport{
+				DialContext:         (&net.Dialer{Timeout: 10 * time.Second}).DialContext,
 				MaxIdleConns:        4,
 				IdleConnTimeout:     90 * time.Second,
 				TLSHandshakeTimeout: 10 * time.Second,
@@ -63,6 +81,12 @@ func New(base, secret string) *Client {
 		},
 	}
 }
+
+// SetKey задаёт per-agent токен (подставляется в X-Key).
+func (c *Client) SetKey(key string) { c.key = key }
+
+// Key — текущий per-agent токен.
+func (c *Client) Key() string { return c.key }
 
 func (c *Client) do(method, path string, body any, out any) error {
 	var rd io.Reader
@@ -77,7 +101,11 @@ func (c *Client) do(method, path string, body any, out any) error {
 	if err != nil {
 		return err
 	}
-	req.Header.Set("X-Secret", c.secret)
+	if c.key != "" {
+		req.Header.Set("X-Key", c.key)
+	} else {
+		req.Header.Set("X-Secret", c.secret)
+	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -88,7 +116,7 @@ func (c *Client) do(method, path string, body any, out any) error {
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return fmt.Errorf("%s %s: %d %s", method, path, resp.StatusCode, bytes.TrimSpace(msg))
+		return &StatusError{Code: resp.StatusCode, Msg: string(bytes.TrimSpace(msg))}
 	}
 	if out == nil {
 		_, _ = io.Copy(io.Discard, resp.Body)
@@ -97,12 +125,24 @@ func (c *Client) do(method, path string, body any, out any) error {
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 
+// Register — отправка инфо, возвращает id и персональный токен.
+func (c *Client) Register(info any) (id, token string, err error) {
+	var out registerResp
+	if err := c.PostJSON("/api/register", info, &out); err != nil {
+		return "", "", err
+	}
+	if out.ID == "" || out.Token == "" {
+		return "", "", fmt.Errorf("register: empty id/token")
+	}
+	return out.ID, out.Token, nil
+}
+
 func (c *Client) PostJSON(path string, body any, out any) error {
 	return c.do(http.MethodPost, path, body, out)
 }
 
-func (c *Client) PostResult(r Result) error {
-	return c.do(http.MethodPost, "/api/result", r, nil)
+func (c *Client) PostResult(agentID string, r Result) error {
+	return c.do(http.MethodPost, "/api/result/"+agentID, r, nil)
 }
 
 // NextTask забирает следующую задачу или nil.

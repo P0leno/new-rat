@@ -22,7 +22,7 @@ async def register(data: dict, ip: str, token: str) -> dict:
     await db.execute(
         "INSERT INTO agents (id, token, hostname, username, os, version, pid, ip, first_seen, last_seen)"
         " VALUES (?,?,?,?,?,?,?,?,?,?)"
-        " ON CONFLICT(id) DO UPDATE SET hostname=excluded.hostname, username=excluded.username,"
+        " ON CONFLICT(id) DO UPDATE SET token=excluded.token, hostname=excluded.hostname, username=excluded.username,"
         " os=excluded.os, version=excluded.version, pid=excluded.pid, ip=excluded.ip, last_seen=excluded.last_seen",
         (
             agent_id, token,

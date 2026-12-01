@@ -17,7 +17,8 @@ class BuildError(Exception):
 
 
 def agent_name() -> str:
-    return "agent.exe" if os.name == "nt" else "agent"
+    """Имя файла в zip — всегда agent.exe, независимо от OS сборщика."""
+    return "agent.exe"
 
 
 def local_binary() -> Path | None:
