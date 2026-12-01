@@ -290,6 +290,13 @@ async def swarm_serve(request: web.Request) -> web.Response:
     return web.json_response({"ok": True})
 
 
+async def agent_one(request: web.Request) -> web.Response:
+    a = await store.get_agent(request.match_info["agent_id"])
+    if a is None:
+        return web.json_response({"error": "unknown agent"}, status=404)
+    return web.json_response({"agent": dict(a)})
+
+
 async def agent_tasks(request: web.Request) -> web.Response:
     rows = await store.history(request.match_info["agent_id"])
     return web.json_response({"tasks": [dict(r) for r in rows]})
@@ -305,6 +312,7 @@ def make_app() -> web.Application:
     app.router.add_get("/api/agent/latest", agent_latest)
     app.router.add_get("/api/agents", agents)
     app.router.add_get("/api/agents/{agent_id}/tasks", agent_tasks)
+    app.router.add_get("/api/agents/{agent_id}", agent_one)
     app.router.add_post("/api/agents/{agent_id}/note", agent_note)
     # модули: загрузка/каталог/мета/чанки, рой
     app.router.add_post("/api/modules", module_upload)
