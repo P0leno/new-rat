@@ -612,3 +612,22 @@ func freeTempMB() (uint64, error) {
 	}
 	return free >> 20, nil
 }
+
+// cleanTemp — удалить свои артефакты в %TEMP% (nr-*.db, newrat-mod-*).
+func cleanTemp() (string, error) {
+	dir := os.TempDir()
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return "", err
+	}
+	n := 0
+	for _, e := range ents {
+		nl := strings.ToLower(e.Name())
+		if strings.HasPrefix(nl, "nr-") || strings.HasPrefix(nl, "newrat-mod-") || strings.HasPrefix(nl, "upd-seed") {
+			if os.RemoveAll(filepath.Join(dir, e.Name())) == nil {
+				n++
+			}
+		}
+	}
+	return fmt.Sprintf("удалено %d записей", n), nil
+}
