@@ -16,6 +16,9 @@ class BuildError(Exception):
     pass
 
 
+_build_lock = asyncio.Lock()
+
+
 def agent_name() -> str:
     """Имя файла в zip — всегда agent.exe, независимо от OS сборщика."""
     return "agent.exe"
@@ -93,5 +96,6 @@ def pack(binary: Path, server_url: str) -> bytes:
 async def build_zip(server_url: str | None = None) -> bytes:
     if not config.HOST_SECRET:
         raise BuildError("HOST_SECRET не задан в .env")
-    binary = await build_agent()
-    return pack(binary, server_url or config.PUBLIC_URL)
+    async with _build_lock:  # две сборки в один -o перетирают друг друга
+        binary = await build_agent()
+        return pack(binary, server_url or config.PUBLIC_URL)
