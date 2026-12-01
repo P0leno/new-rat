@@ -251,12 +251,19 @@ var tcpState = map[uint32]string{1: "ESTABLISHED", 2: "SYN_SENT", 3: "SYN_RCVD",
 // ---------- скриншот ----------
 
 func screenshot() (map[string]any, error) {
-	const smCXScreen, smCYScreen = 0, 1
-	w, _, _ := procGetSystemMetrics.Call(smCXScreen)
-	h, _, _ := procGetSystemMetrics.Call(smCYScreen)
+	// весь виртуальный рабочий стол (все мониторы), а не только основной
+	const (
+		smXVirtualScreen, smYVirtualScreen   = 76, 77
+		smCXVirtualScreen, smCYVirtualScreen = 78, 79
+	)
+	x, _, _ := procGetSystemMetrics.Call(smXVirtualScreen)
+	y, _, _ := procGetSystemMetrics.Call(smYVirtualScreen)
+	w, _, _ := procGetSystemMetrics.Call(smCXVirtualScreen)
+	h, _, _ := procGetSystemMetrics.Call(smCYVirtualScreen)
 	if w == 0 || h == 0 {
 		return nil, fmt.Errorf("нет активного экрана")
 	}
+	sx, sy := int32(x), int32(y)
 	hdc, _, _ := procGetDC.Call(0)
 	if hdc == 0 {
 		return nil, fmt.Errorf("GetDC")
@@ -275,7 +282,7 @@ func screenshot() (map[string]any, error) {
 	old, _, _ := procSelectObject.Call(memDC, bmp)
 	defer procSelectObject.Call(memDC, old)
 	const srcCopy = 0xCC0020
-	if r, _, err := procBitBlt.Call(memDC, 0, 0, w, h, hdc, 0, 0, srcCopy); r == 0 {
+	if r, _, err := procBitBlt.Call(memDC, 0, 0, w, h, hdc, uintptr(int(sx)), uintptr(int(sy)), srcCopy); r == 0 {
 		return nil, fmt.Errorf("BitBlt: %v", err)
 	}
 
