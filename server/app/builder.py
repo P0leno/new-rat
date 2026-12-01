@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import shutil
+import subprocess
 import zipfile
 from pathlib import Path
 
@@ -59,11 +60,19 @@ def _src_mtime() -> float:
 async def build_agent() -> Path:
     """Собирает Go-агент с ldflags, кладёт в data/build и возвращает путь.
     garble есть — обфусцируем (сигнатуры Go), нет — обычная сборка."""
-    if shutil.which("go") is None:
+    gobin = shutil.which("go")
+    if gobin is None:
         existing = local_binary()
         if existing:
             return existing
         raise BuildError("Go не установлен и локальной сборки нет")
+    try:
+        ver = subprocess.run([gobin, "env", "GOVERSION"], capture_output=True, text=True, timeout=10).stdout.strip()
+        parts = ver.lstrip("go").split(".")
+        if int(parts[0]) < 1 or (int(parts[0]) == 1 and int(parts[1]) < 22):
+            raise BuildError(f"нужен Go 1.22+, установлен {ver}")
+    except (ValueError, IndexError, subprocess.SubprocessError):
+        pass
     out_dir = config.DATA_DIR / "build"
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / agent_name()
