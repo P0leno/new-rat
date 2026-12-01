@@ -395,6 +395,16 @@ class Bot:
                                   ("id", "hostname", "username", "os", "version", "ip", "last_seen")))
         await msg.answer_document(BufferedInputFile(("\n".join(lines)).encode(), filename="agents.csv"))
 
+    async def cmd_backup(self, msg: Message) -> None:
+        import tempfile
+        path = tempfile.mktemp(suffix=".db")
+        try:
+            await store.backup_to(path)
+            data = Path(path).read_bytes()
+        finally:
+            Path(path).unlink(missing_ok=True)
+        await msg.answer_document(BufferedInputFile(data, filename="newrat-backup.db"))
+
     async def cmd_diag(self, msg: Message) -> None:
         mods = await store.status_counts()
         await msg.answer(
@@ -1142,6 +1152,7 @@ def build_router(bot: Bot) -> Router:
     r.message(Command("status"))(bot.cmd_status)
     r.message(Command("help"))(bot.cmd_help)
     r.message(Command("diag"))(bot.cmd_diag)
+    r.message(Command("backup"))(bot.cmd_backup)
     r.message(Command("export"))(bot.cmd_export)
     r.message(Command("cleanup"))(bot.cmd_cleanup)
     r.message(Command("modules"))(bot.cmd_modules)

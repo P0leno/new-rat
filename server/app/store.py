@@ -200,6 +200,11 @@ async def cleanup_offline(days: int = 30) -> int:
     return n
 
 
+async def backup_to(path: str) -> None:
+    conn = await db.open()
+    await conn.execute("VACUUM INTO ?", (path,))
+
+
 async def add_event(agent_id: str, cmd: str) -> None:
     await db.execute("INSERT INTO events (agent_id, cmd, created_at) VALUES (?,?,?)",
                      (agent_id, cmd[:40], int(time.time())))
