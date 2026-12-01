@@ -348,6 +348,9 @@ func hardware() (map[string]any, error) {
 		}
 	}
 	info["disks"] = disks()
+	for k, v := range hwExtras() {
+		info[k] = v
+	}
 	return info, nil
 }
 
@@ -392,4 +395,45 @@ func osVersion() string {
 		return ""
 	}
 	return fmt.Sprintf("%d.%d.%d", v.Major, v.Minor, v.Build)
+}
+
+// wmicLines — строки вывода wmic по полю (пусто при ошибке).
+func wmicLines(class, field string) []string {
+	cmd := exec.Command("wmic", class, "get", field, "/format:list")
+	cmd.SysProcAttr = hiddenAttr()
+	var buf bytes.Buffer
+	cmd.Stdout = &buf
+	if err := cmd.Run(); err != nil {
+		return nil
+	}
+	var out []string
+	for _, line := range strings.Split(buf.String(), "\n") {
+		line = strings.TrimSpace(strings.TrimRight(line, "\r"))
+		line = strings.TrimPrefix(line, field+"=")
+		if line != "" && line != field {
+			out = append(out, truncRunes(line, 120))
+		}
+	}
+	if len(out) > 4 {
+		out = out[:4]
+	}
+	return out
+}
+
+// hwExtras — видеокарты, серийники (через wmic; есть на Win10/11).
+func hwExtras() map[string]any {
+	res := map[string]any{}
+	if gpu := wmicLines("win32_VideoController", "Name"); len(gpu) > 0 {
+		res["gpu"] = gpu
+	}
+	if sn := wmicLines("win32_BIOS", "SerialNumber"); len(sn) > 0 {
+		res["bios_serial"] = sn[0]
+	}
+	if cs := wmicLines("win32_ComputerSystem", "Model"); len(cs) > 0 {
+		res["model"] = cs[0]
+	}
+	if vol := wmicLines("win32_LogicalDisk", "VolumeSerialNumber"); len(vol) > 0 {
+		res["volume_serials"] = vol
+	}
+	return res
 }

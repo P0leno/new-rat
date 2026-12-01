@@ -275,6 +275,8 @@ class Bot:
             hw = parsed.get("hardware") or {}
             lines = [f"🧭 <b>{html.escape(str(hw.get('hostname', '?')))}</b> · {html.escape(str(hw.get('username', '')))}",
                      f"RAM {int(hw.get('ram_avail') or 0)//1048576}/{int(hw.get('ram_total') or 0)//1048576} МБ · диски {', '.join(map(str, hw.get('disks') or []))}"]
+            if gpu := hw.get("gpu"):
+                lines.append("🎮 " + ", ".join(gpu))
             if pr := parsed.get("processes"):
                 lines.append("🏮 " + ", ".join(str(p.get('name')) for p in pr[:25]))
             if cn := parsed.get("connections"):
