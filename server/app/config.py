@@ -1,0 +1,38 @@
+"""Конфигурация сервера из .env (см. .env.example)."""
+import os
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+DATA_DIR = BASE_DIR / "data"
+DATA_DIR.mkdir(exist_ok=True)
+
+
+def _bool(name: str, default: bool = False) -> bool:
+    return os.getenv(name, "1" if default else "0").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _int(name: str, default: int) -> int:
+    try:
+        return int(os.getenv(name, str(default)))
+    except ValueError:
+        return default
+
+
+BOT_TOKEN = os.getenv("BOT_TOKEN", "")
+ADMIN_IDS = {int(x) for x in os.getenv("ADMIN_IDS", "").replace(" ", "").split(",") if x}
+# Общий секрет рукопожатия агента (X-Secret) и самого хоста.
+HOST_SECRET = os.getenv("HOST_SECRET", "")
+# Публичный URL сервера, который попадает в сгенерированный конфиг агента.
+PUBLIC_URL = os.getenv("PUBLIC_URL", "http://127.0.0.1:8080")
+
+DB_PATH = Path(os.getenv("DB_PATH", DATA_DIR / "newrat.db"))
+SLEEP_MIN_SEC = _int("SLEEP_MIN_SEC", 30 * 60)
+SLEEP_MAX_SEC = _int("SLEEP_MAX_SEC", 90 * 60)
+TASK_TTL_SEC = _int("TASK_TTL_SEC", 24 * 3600)
+
+BIND_HOST = os.getenv("BIND_HOST", "0.0.0.0")
+BIND_PORT = _int("BIND_PORT", 8080)
+TLS_CERT = os.getenv("TLS_CERT", "")
+TLS_KEY = os.getenv("TLS_KEY", "")
+
+VERBOSE = _bool("VERBOSE")

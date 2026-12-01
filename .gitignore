@@ -1,32 +1,26 @@
-# IDE
-.idea/
-.vscode/
-*.swp
-*.swo
-
-# Python
+# Стек
+.venv/
 __pycache__/
 *.pyc
-*.pyo
-*.pyd
 
-# Virtual Environment
-venv/
-.venv/
-env/
+# Данные
+server/data/
+*.db
+*.db-wal
+*.db-shm
 .env
 
-# OS
+# Хвосты старого Rat (пригодятся в M1+)
+/sessions/
+bot/__pycache__/
+client/__pycache__/
+client/build/
+
+# Сборки
+dist/
+/agent/agent.exe
+
+# ОС/IDE
 .DS_Store
 Thumbs.db
-
-# Logs
-*.log
-bot_logs.log
-
-# Database (optional, usually good to ignore local DBs)
-*.db
-bot/database.db
-
-# Sensitive
-
+.idea/

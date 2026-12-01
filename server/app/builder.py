@@ -1,0 +1,67 @@
+"""Сборка готового агента: exe + config.json + state.dat в zip."""
+import asyncio
+import io
+import json
+import os
+import shutil
+import zipfile
+from pathlib import Path
+
+from . import config
+
+AGENT_DIR = Path(__file__).resolve().parent.parent.parent / "agent"
+
+
+class BuildError(Exception):
+    pass
+
+
+def agent_name() -> str:
+    return "agent.exe" if os.name == "nt" else "agent"
+
+
+def local_binary() -> Path | None:
+    path = config.DATA_DIR / "build" / agent_name()
+    return path if path.exists() else None
+
+
+async def build_agent() -> Path:
+    """Собирает Go-агент с ldflags, кладёт в data/build и возвращает путь."""
+    if shutil.which("go") is None:
+        existing = local_binary()
+        if existing:
+            return existing
+        raise BuildError("Go не установлен и локальной сборки нет")
+    out_dir = config.DATA_DIR / "build"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out = out_dir / agent_name()
+    env = dict(os.environ)
+    goos = env.get("NEWRAT_GOOS", "windows")
+    env.update(GOOS=goos, GOARCH="amd64", CGO_ENABLED="0")
+    proc = await asyncio.create_subprocess_exec(
+        "go", "build", "-trimpath", "-ldflags=-s -w", "-o", str(out), "./cmd/agent",
+        cwd=str(AGENT_DIR), env=env,
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+    )
+    _, err = await proc.communicate()
+    if proc.returncode != 0:
+        raise BuildError(err.decode(errors="replace")[-1500:])
+    return out
+
+
+def pack(binary: Path, server_url: str) -> bytes:
+    """Кладёт exe, config.json и пустой state.dat в zip в памяти."""
+    cfg = {"server_url": server_url, "secret": config.HOST_SECRET}
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.write(binary, agent_name())
+        zf.writestr("config.json", json.dumps(cfg, indent=2))
+        zf.writestr("state.dat", json.dumps({"id": ""}))
+    return buf.getvalue()
+
+
+async def build_zip(server_url: str | None = None) -> bytes:
+    if not config.HOST_SECRET:
+        raise BuildError("HOST_SECRET не задан в .env")
+    binary = await build_agent()
+    return pack(binary, server_url or config.PUBLIC_URL)

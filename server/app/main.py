@@ -1,0 +1,55 @@
+"""Точка входа сервера: API + Telegram-бот в одном процессе."""
+import asyncio
+import logging
+
+from aiogram import Bot as TG, Dispatcher
+from aiogram.filters import ChatMemberUpdatedFilter, IS_NOT_MEMBER, IS_MEMBER
+from aiohttp import web
+
+from . import api, bot as botmod, config, db
+
+log = logging.getLogger("main")
+
+
+async def serve_api() -> web.AppRunner:
+    app = api.make_app()
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, config.BIND_HOST, config.BIND_PORT, ssl_context=api.ssl_ctx())
+    await site.start()
+    log.info("api on %s:%s (tls=%s)", config.BIND_HOST, config.BIND_PORT, bool(api.ssl_ctx()))
+    return runner
+
+
+async def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    if not config.HOST_SECRET:
+        raise SystemExit("HOST_SECRET не задан")
+    await db.init()
+    runner = await serve_api()
+
+    tg = TG(config.BOT_TOKEN) if config.BOT_TOKEN else None
+    dp = None
+    if tg is not None:
+        ui = botmod.Bot(tg)
+        botmod.attach(ui)
+        dp = Dispatcher()
+        dp.include_router(botmod.build_router(ui))
+        api.register_bot(ui)
+        dp.message.register(ui.on_shell, lambda m: botmod.MS.agent and m.text and not m.text.startswith("/"))
+        dp.message.register(ui.on_upload, lambda m: botmod.MS.agent and m.document is not None)
+
+    try:
+        if dp is not None:
+            await dp.start_polling(tg)
+        else:
+            await asyncio.Event().wait()
+    finally:
+        await runner.cleanup()
+
+
+def run() -> None:
+    try:
+        asyncio.run(main())
+    except (KeyboardInterrupt, SystemExit):
+        pass
