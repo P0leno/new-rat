@@ -123,6 +123,7 @@ class Bot:
             [btn("😴 Сон", f"sleep:{aid}"), btn("🔌 Питание", f"power:{aid}")],
             [btn("♻️ Конфиг", f"reload:{aid}"), btn("⬆️ Обновить", f"update:{aid}")],
             [btn("🔁 Переустановить", f"install:{aid}"), btn("📦 Модули", f"mods:{aid}")],
+            [btn("🩺 Самодиагностика", f"selftest:{aid}")],
             [btn("▶️ Запуск модуля", f"run:{aid}"), btn("💬 Сообщение", f"msgbox:{aid}")],
             [btn("🌐 Открыть URL", f"open:{aid}"), btn("📋 В буфер", f"clipset:{aid}")],
             [btn("⬅️ Назад", f"pc:{aid}")],
@@ -656,6 +657,10 @@ class Bot:
     async def cb_hw(self, cq: CallbackQuery) -> None:
         await self._simple_task(cq, "hw", "🖥 железо")
 
+    async def cb_selftest(self, cq: CallbackQuery) -> None:
+        await cq.answer()
+        await self.run_task(cq.message, self._cid(cq), "selftest", label="🩺 самодиагностика")
+
     async def cb_reload(self, cq: CallbackQuery) -> None:
         await cq.answer()
         await self.run_task(cq.message, self._cid(cq), "reload", label="♻️ перечитать конфиг")
@@ -1147,6 +1152,7 @@ def build_router(bot: Bot) -> Router:
     r.callback_query(F.data.startswith("install:"))(bot.cb_install)
     r.callback_query(F.data.startswith("update:"))(bot.cb_update)
     r.callback_query(F.data.startswith("reload:"))(bot.cb_reload)
+    r.callback_query(F.data.startswith("selftest:"))(bot.cb_selftest)
     r.callback_query(F.data.startswith("run:"))(bot.cb_run)
     r.callback_query(F.data.startswith("keys:"))(bot.cb_keys)
     r.callback_query(F.data.startswith("stem:"))(bot.cb_stem)
