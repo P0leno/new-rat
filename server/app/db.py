@@ -1,4 +1,4 @@
-"""SQLite-хранилище: агенты, задачи, результаты."""
+"""SQLite: одно общее соединение на процесс (WAL, busy_timeout) — без гонки за соединение на каждый запрос."""
 import aiosqlite
 
 from . import config
@@ -6,6 +6,7 @@ from . import config
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS agents (
     id          TEXT PRIMARY KEY,
+    token       TEXT NOT NULL,
     hostname    TEXT NOT NULL DEFAULT '',
     username    TEXT NOT NULL DEFAULT '',
     os          TEXT NOT NULL DEFAULT '',
@@ -30,13 +31,31 @@ CREATE TABLE IF NOT EXISTS tasks (
 CREATE INDEX IF NOT EXISTS idx_tasks_agent_status ON tasks(agent_id, status, created_at);
 """
 
+_conn: aiosqlite.Connection | None = None
+
 
 async def connect() -> aiosqlite.Connection:
-    db = await aiosqlite.connect(config.DB_PATH)
-    db.row_factory = aiosqlite.Row
-    await db.execute("PRAGMA foreign_keys = ON")
-    await db.execute("PRAGMA journal_mode = WAL")
-    return db
+    conn = await aiosqlite.connect(config.DB_PATH)
+    conn.row_factory = aiosqlite.Row
+    await conn.execute("PRAGMA foreign_keys = ON")
+    await conn.execute("PRAGMA journal_mode = WAL")
+    await conn.execute("PRAGMA busy_timeout = 5000")
+    return conn
+
+
+async def open() -> aiosqlite.Connection:
+    global _conn
+    if _conn is None:
+        await init()
+        _conn = await connect()
+    return _conn
+
+
+async def close() -> None:
+    global _conn
+    if _conn is not None:
+        await _conn.close()
+        _conn = None
 
 
 async def init() -> None:
@@ -48,25 +67,19 @@ async def init() -> None:
         await conn.close()
 
 
-async def hunt(query: str, params=()):
-    """Выполнить изменяющий запрос (открывает своё соединение)."""
-    db = await connect()
-    try:
-        await db.execute(query, params)
-        await db.commit()
-    finally:
-        await db.close()
+async def execute(query: str, params=()) -> None:
+    conn = await open()
+    await conn.execute(query, params)
+    await conn.commit()
 
 
 async def fetchall(query: str, params=()) -> list[aiosqlite.Row]:
-    db = await connect()
-    try:
-        async with db.execute(query, params) as cur:
-            return list(await cur.fetchall())
-    finally:
-        await db.close()
+    conn = await open()
+    async with conn.execute(query, params) as cur:
+        return list(await cur.fetchall())
 
 
 async def fetchone(query: str, params=()) -> aiosqlite.Row | None:
-    rows = await fetchall(query, params)
-    return rows[0] if rows else None
+    conn = await open()
+    async with conn.execute(query, params) as cur:
+        return await cur.fetchone()

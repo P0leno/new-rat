@@ -2,6 +2,7 @@
 import logging
 import secrets
 import ssl
+from urllib.parse import urlparse
 
 from aiohttp import web
 
@@ -10,7 +11,6 @@ from . import builder, config, store
 log = logging.getLogger("api")
 MAX_BODY = 8 * 1024 * 1024
 _bots = []  # пары (bot, chat_id) для уведомлений о новых ПК
-ONLINE_AFTER = 15
 
 
 def register_bot(bot) -> None:
@@ -28,17 +28,37 @@ def ssl_ctx() -> ssl.SSLContext | None:
 
 def client_ip(request: web.Request) -> str:
     fwd = request.headers.get("X-Forwarded-For", "")
-    return fwd.split(",")[0].strip() or (request.remote or "")
+    # последний адрес добавил ближайший к нам прокси, его и берём
+    return (fwd.split(",")[-1].strip() if fwd else "") or (request.remote or "")
+
+
+def _secret_ok(given: str) -> bool:
+    return bool(config.HOST_SECRET) and secrets.compare_digest(given, config.HOST_SECRET)
 
 
 @web.middleware
 async def auth(request: web.Request, handler):
     if request.path == "/healthz":
         return await handler(request)
-    given = request.headers.get("X-Secret", "")
-    if not config.HOST_SECRET or not secrets.compare_digest(given, config.HOST_SECRET):
-        raise web.HTTPUnauthorized(text="bad secret")
-    return await handler(request)
+    if _secret_ok(request.headers.get("X-Secret", "")):
+        return await handler(request)
+    # агент после регистрации ходит со своим токеном
+    agent_secret = request.headers.get("X-Key", "")
+    agent_id = request.match_info.get("agent_id", "")
+    if agent_secret and agent_id and secrets.compare_digest(agent_secret, await store.token_for(agent_id) or ""):
+        return await handler(request)
+    raise web.HTTPUnauthorized(text="bad secret")
+
+
+@web.middleware
+async def errors(request: web.Request, handler):
+    try:
+        return await handler(request)
+    except web.HTTPException:
+        raise
+    except Exception as exc:
+        log.exception("handler")
+        return web.json_response({"error": str(exc)[:300]}, status=500)
 
 
 async def health(_: web.Request) -> web.Response:
@@ -47,35 +67,42 @@ async def health(_: web.Request) -> web.Response:
 
 async def register(request: web.Request) -> web.Response:
     data = await request.json()
-    res = await store.register(data, client_ip(request))
-    if not res["new"]:
-        return web.json_response({"id": res["id"]})
-    agent = await store.get_agent(res["id"])
-    for bot, chat_id in _bots:
-        try:
-            await bot.notify_new_agent(chat_id, agent)
-        except Exception:
-            log.exception("notify")
-    return web.json_response({"id": res["id"]})
+    token = secrets.token_hex(24)
+    res = await store.register(data, client_ip(request), token)
+    if res["new"]:
+        agent = await store.get_agent(res["id"])
+        for bot, chat_id in _bots:
+            try:
+                await bot.notify_new_agent(chat_id, agent)
+            except Exception:
+                log.exception("notify")
+    return web.json_response({"id": res["id"], "token": token})
 
 
 async def task(request: web.Request) -> web.Response:
-    agent_id = request.match_info["agent_id"]
-    t = await store.next_task(agent_id)
-    if t is None:
-        await store.touch(agent_id)
+    t = await store.next_task(request.match_info["agent_id"])
     return web.json_response({"task": t})
 
 
 async def result(request: web.Request) -> web.Response:
     data = await request.json()
-    await store.save_result(str(data.get("task_id", "")), data.get("output"), data.get("error") or None)
+    task_id = str(data.get("task_id", ""))
+    t = await store.get_task(task_id)
+    if t is None:
+        return web.json_response({"error": "unknown task"}, status=404)
+    agent = request.match_info.get("agent_id")
+    if agent and t["agent_id"] != agent:
+        return web.json_response({"error": "foreign task"}, status=403)
+    await store.save_result(task_id, data.get("output"), data.get("error") or None)
     return web.json_response({"ok": True})
 
 
 async def build(request: web.Request) -> web.Response:
+    url = request.query.get("url") or None
+    if url and urlparse(url).scheme not in {"http", "https"}:
+        return web.Response(status=400, text="url: только http/https")
     try:
-        data = await builder.build_zip(request.query.get("url"))
+        data = await builder.build_zip(url)
     except builder.BuildError as exc:
         return web.Response(status=500, text=str(exc))
     return web.Response(
@@ -88,7 +115,7 @@ async def build(request: web.Request) -> web.Response:
 async def agents(request: web.Request) -> web.Response:
     limit = min(int(request.query.get("limit", 50)), 200)
     offset = max(int(request.query.get("offset", 0)), 0)
-    rows = await store.list_agents(ONLINE_AFTER, limit, offset)
+    rows = await store.list_agents(limit, offset)
     return web.json_response({"agents": [dict(r) for r in rows], "total": await store.count_agents()})
 
 
@@ -98,11 +125,11 @@ async def agent_tasks(request: web.Request) -> web.Response:
 
 
 def make_app() -> web.Application:
-    app = web.Application(middlewares=[auth], client_max_size=MAX_BODY)
+    app = web.Application(middlewares=[errors, auth], client_max_size=MAX_BODY)
     app.router.add_get("/healthz", health)
     app.router.add_post("/api/register", register)
     app.router.add_get("/api/task/{agent_id}", task)
-    app.router.add_post("/api/result", result)
+    app.router.add_post("/api/result/{agent_id}", result)
     app.router.add_get("/api/build", build)
     app.router.add_get("/api/agents", agents)
     app.router.add_get("/api/agents/{agent_id}/tasks", agent_tasks)

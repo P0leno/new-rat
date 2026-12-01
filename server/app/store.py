@@ -1,56 +1,54 @@
-"""Работа с сущностями: агенты, постановка задач, забор результатов."""
+"""Работа с сущностями: агенты, постановка задач, забор результатов, перевыдача зависших."""
 import json
 import secrets
 import time
 
-from . import db
+from . import config, db
 
 
 def new_id() -> str:
     return secrets.token_hex(8)
 
 
-async def register(data: dict, ip: str) -> dict:
-    """Регистрация/обновление агента. Возвращает запись агента."""
+async def register(data: dict, ip: str, token: str) -> dict:
+    """Регистрация/обновление, upsert одним запросом. Возвращает {id, new}."""
     now = int(time.time())
     agent_id = str(data.get("id") or new_id())
-    row = await db.fetchone("SELECT * FROM agents WHERE id = ?", (agent_id,))
-    values = (
-        agent_id,
-        str(data.get("hostname", ""))[:128],
-        str(data.get("username", ""))[:128],
-        str(data.get("os", ""))[:64],
-        str(data.get("version", ""))[:32],
-        int(data.get("pid") or 0),
-        ip,
+    try:
+        pid = int(data.get("pid") or 0)
+    except (TypeError, ValueError):
+        pid = 0
+    exists = await db.fetchone("SELECT id FROM agents WHERE id = ?", (agent_id,))
+    await db.execute(
+        "INSERT INTO agents (id, token, hostname, username, os, version, pid, ip, first_seen, last_seen)"
+        " VALUES (?,?,?,?,?,?,?,?,?,?)"
+        " ON CONFLICT(id) DO UPDATE SET hostname=excluded.hostname, username=excluded.username,"
+        " os=excluded.os, version=excluded.version, pid=excluded.pid, ip=excluded.ip, last_seen=excluded.last_seen",
+        (
+            agent_id, token,
+            str(data.get("hostname", ""))[:128], str(data.get("username", ""))[:128],
+            str(data.get("os", ""))[:64], str(data.get("version", ""))[:32],
+            pid, ip, now, now,
+        ),
     )
-    if row is None:
-        await db.hunt(
-            "INSERT INTO agents (id, hostname, username, os, version, pid, ip, first_seen, last_seen)"
-            " VALUES (?,?,?,?,?,?,?,?,?)",
-            values + (now, now),
-        )
-    else:
-        await db.hunt(
-            "UPDATE agents SET hostname=?, username=?, os=?, version=?, pid=?, ip=?, last_seen=? WHERE id=?",
-            values[1:] + (now, agent_id),
-        )
-    return {"id": agent_id, "new": row is None}
+    return {"id": agent_id, "new": exists is None}
+
+
+async def token_for(agent_id: str) -> str | None:
+    row = await db.fetchone("SELECT token FROM agents WHERE id = ?", (agent_id,))
+    return row["token"] if row else None
 
 
 async def touch(agent_id: str) -> None:
-    await db.hunt("UPDATE agents SET last_seen=? WHERE id=?", (int(time.time()), agent_id))
+    await db.execute("UPDATE agents SET last_seen=? WHERE id=?", (int(time.time()), agent_id))
 
 
 async def get_agent(agent_id: str):
     return await db.fetchone("SELECT * FROM agents WHERE id = ?", (agent_id,))
 
 
-async def list_agents(online_after: int, limit: int = 50, offset: int = 0):
-    return await db.fetchall(
-        "SELECT * FROM agents ORDER BY last_seen DESC LIMIT ? OFFSET ?",
-        (limit, offset),
-    )
+async def list_agents(limit: int = 50, offset: int = 0):
+    return await db.fetchall("SELECT * FROM agents ORDER BY last_seen DESC LIMIT ? OFFSET ?", (limit, offset))
 
 
 async def count_agents() -> int:
@@ -60,7 +58,7 @@ async def count_agents() -> int:
 
 async def enqueue(agent_id: str, cmd: str, args=None) -> str:
     task_id = new_id()
-    await db.hunt(
+    await db.execute(
         "INSERT INTO tasks (id, agent_id, cmd, args, created_at) VALUES (?,?,?,?,?)",
         (task_id, agent_id, cmd, json.dumps(args), int(time.time())),
     )
@@ -68,45 +66,53 @@ async def enqueue(agent_id: str, cmd: str, args=None) -> str:
 
 
 async def next_task(agent_id: str) -> dict | None:
-    """Атомарно выдаёт самую старую новую задачу агента."""
-    db_conn = await db.connect()
+    """Атомарно выдаёт самую старую новую задачу; зависшие picked старше TASK_TTL перевыдаются."""
+    conn = await db.open()
     try:
-        await db_conn.execute("BEGIN IMMEDIATE")
-        async with db_conn.execute(
+        await conn.execute("BEGIN IMMEDIATE")
+        await conn.execute(
+            "UPDATE tasks SET status='new', picked_at=NULL WHERE agent_id=? AND status='picked' AND picked_at < ?",
+            (agent_id, int(time.time()) - config.TASK_TTL_SEC),
+        )
+        async with conn.execute(
             "SELECT id, cmd, args FROM tasks WHERE agent_id=? AND status='new' ORDER BY created_at LIMIT 1",
             (agent_id,),
         ) as cur:
             row = await cur.fetchone()
-        if row is None:
-            await db_conn.commit()
-            return None
-        await db_conn.execute(
-            "UPDATE tasks SET status='picked', picked_at=? WHERE id=?",
-            (int(time.time()), row["id"]),
-        )
-        await db_conn.commit()
-        return {"id": row["id"], "cmd": row["cmd"], "args": json.loads(row["args"])}
+        if row is not None:
+            await conn.execute(
+                "UPDATE tasks SET status='picked', picked_at=? WHERE id=?", (int(time.time()), row["id"])
+            )
+            await conn.execute("UPDATE agents SET last_seen=? WHERE id=?", (int(time.time()), agent_id))
+        await conn.commit()
+        return {"id": row["id"], "cmd": row["cmd"], "args": json.loads(row["args"])} if row else None
     finally:
-        await db_conn.close()
+        await conn.rollback()
 
 
 async def get_task(task_id: str):
     return await db.fetchone("SELECT * FROM tasks WHERE id = ?", (task_id,))
 
 
-async def save_result(task_id: str, output, error: str | None) -> None:
+async def save_result(task_id: str, output, error: str | None) -> bool:
+    """Сохраняет результат; False — если задача не известна или чужая."""
+    task = await get_task(task_id)
+    if task is None:
+        return False
     text = None
     if output is not None:
-        text = output if isinstance(output, str) else json.dumps(output, ensure_ascii=False)
-    await db.hunt(
+        rest = json.dumps(output, ensure_ascii=False) if not isinstance(output, str) else output
+        text = rest if len(rest) <= 4000 else rest[:4000] + "…"
+    await db.execute(
         "UPDATE tasks SET status=?, output=?, error=?, done_at=? WHERE id=?",
         ("error" if error else "done", text, error, int(time.time()), task_id),
     )
+    return True
 
 
 async def history(agent_id: str, limit: int = 10):
     return await db.fetchall(
-        "SELECT * FROM tasks WHERE agent_id=? ORDER BY done_at DESC NULLS LAST LIMIT ?",
+        "SELECT * FROM tasks WHERE agent_id=? AND status IN ('done','error') ORDER BY done_at DESC LIMIT ?",
         (agent_id, limit),
     )
 
