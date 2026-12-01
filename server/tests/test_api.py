@@ -200,6 +200,10 @@ async def main():
         status, body = await call(s, "POST", "/api/result/test01", json={"task_id": bad2, "index": 999999, "total": 5}, headers=k1)
         assert status == 400, (status, body)
 
+        # последний exe: 404 без сборки или 200 с байтами
+        status, body = await call(s, "GET", "/api/agent/latest", raw=True)
+        assert status in (200, 404), status
+
         # лут: запись и чтение
         await store.add_loot("test01", "браузеры", "logins=3")
         rows = await store.loot("test01")

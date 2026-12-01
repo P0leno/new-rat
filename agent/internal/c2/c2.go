@@ -5,6 +5,7 @@ package c2
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -240,6 +241,20 @@ func (c *Client) FetchChunkFrom(moduleID string, n int, base, key string) ([]byt
 		req.Header.Set("X-Secret", c.secret)
 	}
 	return c.send(req, 15*time.Second)
+}
+
+// GetBinaryCtx — GET байт с таймаутом контекста (самообновление).
+func (c *Client) GetBinaryCtx(ctx context.Context, path string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	if c.key != "" {
+		req.Header.Set("X-Key", c.key)
+	} else {
+		req.Header.Set("X-Secret", c.secret)
+	}
+	return c.send(req, 2*time.Minute)
 }
 
 // Announce заявляет чанки, которые агент держит.

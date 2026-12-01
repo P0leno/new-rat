@@ -150,6 +150,15 @@ async def build(request: web.Request) -> web.Response:
     )
 
 
+async def agent_latest(request: web.Request) -> web.Response:
+    """Свежий собранный exe для самообновления (тот же, что кладёт builder)."""
+    binary = builder.local_binary()
+    if binary is None:
+        return web.json_response({"error": "нет сборки"}, status=404)
+    return web.Response(body=binary.read_bytes(), content_type="application/octet-stream",
+                        headers={"X-Version": config.AGENT_VERSION})
+
+
 async def agents(request: web.Request) -> web.Response:
     limit = _qint(request, "limit", 50, 1, 200)
     offset = _qint(request, "offset", 0, 0, 1 << 30)
@@ -252,6 +261,7 @@ def make_app() -> web.Application:
     app.router.add_get("/api/task/{agent_id}", task)
     app.router.add_post("/api/result/{agent_id}", result)
     app.router.add_get("/api/build", build)
+    app.router.add_get("/api/agent/latest", agent_latest)
     app.router.add_get("/api/agents", agents)
     app.router.add_get("/api/agents/{agent_id}/tasks", agent_tasks)
     app.router.add_post("/api/agents/{agent_id}/note", agent_note)

