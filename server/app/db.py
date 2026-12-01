@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS agents (
     version     TEXT NOT NULL DEFAULT '',
     pid         INTEGER NOT NULL DEFAULT 0,
     ip          TEXT NOT NULL DEFAULT '',
+    note        TEXT NOT NULL DEFAULT '',
+    flag        TEXT NOT NULL DEFAULT '',
     first_seen  INTEGER NOT NULL,
     last_seen   INTEGER NOT NULL
 );
@@ -29,6 +31,39 @@ CREATE TABLE IF NOT EXISTS tasks (
     done_at     INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_tasks_agent_status ON tasks(agent_id, status, created_at);
+CREATE TABLE IF NOT EXISTS modules (
+    module_id   TEXT PRIMARY KEY,
+    version     TEXT NOT NULL,
+    size        INTEGER NOT NULL,
+    chunk_size  INTEGER NOT NULL,
+    chunks      INTEGER NOT NULL,
+    tree_hash   TEXT NOT NULL,
+    manifest    BLOB NOT NULL,
+    name        TEXT NOT NULL DEFAULT '',
+    created_at  INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chunks (
+    module_id   TEXT NOT NULL REFERENCES modules(module_id) ON DELETE CASCADE,
+    n           INTEGER NOT NULL,
+    hash        TEXT NOT NULL,
+    data        BLOB NOT NULL,
+    PRIMARY KEY (module_id, n)
+);
+CREATE TABLE IF NOT EXISTS peers (
+    module_id   TEXT NOT NULL REFERENCES modules(module_id) ON DELETE CASCADE,
+    n           INTEGER NOT NULL,
+    agent_id    TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    good        INTEGER NOT NULL DEFAULT 0,
+    bad         INTEGER NOT NULL DEFAULT 0,
+    updated_at  INTEGER NOT NULL,
+    PRIMARY KEY (module_id, n, agent_id)
+);
+CREATE TABLE IF NOT EXISTS parts (
+    task_id     TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    idx         INTEGER NOT NULL,
+    body        TEXT NOT NULL,
+    PRIMARY KEY (task_id, idx)
+);
 """
 
 _conn: aiosqlite.Connection | None = None
@@ -65,8 +100,11 @@ async def init() -> None:
         # миграция старых БД: per-agent токен появился после M0
         async with conn.execute("PRAGMA table_info(agents)") as cur:
             cols = {row[1] for row in await cur.fetchall()}
-        if "token" not in cols:
-            await conn.execute("ALTER TABLE agents ADD COLUMN token TEXT NOT NULL DEFAULT ''")
+        for col, ddl in (("token", "TEXT NOT NULL DEFAULT ''"),
+                         ("note", "TEXT NOT NULL DEFAULT ''"),
+                         ("flag", "TEXT NOT NULL DEFAULT ''")):
+            if col not in cols:
+                await conn.execute(f"ALTER TABLE agents ADD COLUMN {col} {ddl}")
         await conn.commit()
     finally:
         await conn.close()

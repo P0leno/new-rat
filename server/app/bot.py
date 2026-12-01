@@ -9,11 +9,13 @@ from aiogram import Bot as TG, F, Router
 from aiogram.filters import Command, CommandStart
 from aiogram.types import BufferedInputFile, InlineKeyboardButton, InlineKeyboardMarkup, Message, CallbackQuery
 
-from . import builder, config, store
+from . import builder, config, modules, store
 
 PAGE = 8
 # Активный ПК и ожидаемый ввод оператора (одна сессия-оператор).
 ACTIVE: dict[str, str | None] = {"agent": None, "mode": None}
+# Ожидаемый файл модуля: {"name", "version"}.
+MOD_WAIT: dict[str, str | None] = {"name": None, "version": None}
 
 
 def short(s: str, n: int = 30) -> str:
@@ -70,7 +72,10 @@ class Bot:
             [btn("💻 Shell", f"sh:{aid}"), btn("ℹ️ Инфо", f"info:{aid}")],
             [btn("🏠 PWD", f"pwd:{aid}"), btn("📂 LS", f"path:{aid}")],
             [btn("⬇️ Скачать", f"dl:{aid}"), btn("⬆️ Загрузить", f"ul:{aid}")],
-            [btn("📜 История", f"hist:{aid}")],
+            [btn("🏮 Процессы", f"procs:{aid}"), btn("🔌 Сети", f"netstat:{aid}")],
+            [btn("📸 Скрин", f"shot:{aid}"), btn("📜 История", f"hist:{aid}")],
+            [btn("🖥 Железо", f"hw:{aid}"), btn("📝 Заметка", f"note:{aid}")],
+            [btn("⚙️ kill PID", f"kill:{aid}")],
         ])
 
     # ---------- служебное ----------
@@ -100,11 +105,12 @@ class Bot:
         return agent
 
     async def agent_text(self, agent) -> str:
+        note = f"\n📝 {html.escape(agent['note'])}" if agent["note"] else ""
         return (
             f"{mark(agent['last_seen'])} <b>{html.escape(agent['hostname'])}</b> @ <code>{agent['id']}</code>\n"
             f"👤 {html.escape(agent['username'])}\n"
             f"💬 {html.escape(short(agent['ip'], 40))} · v{html.escape(agent['version'])}\n"
-            f"👁 {human_age(agent['last_seen'])} назад"
+            f"👁 {human_age(agent['last_seen'])} назад" + note
         )
 
     async def say(self, cq: CallbackQuery, text: str, **kw) -> None:
@@ -131,7 +137,22 @@ class Bot:
         if task["status"] == "error":
             await target.answer(head + "❌ " + html.escape(task["error"] or ""))
             return
+        if task["cmd"] == "screenshot":
+            await self.show_shot(target, task)
+            return
         await target.answer(head + f"<pre>{html.escape(self.pretty(task['output'])[:3500]) or '(пусто)'}</pre>")
+
+    async def show_shot(self, target: Message, task) -> None:
+        rows = await store.parts(task["id"])
+        try:
+            meta = json.loads(rows[0]) if rows else {}
+            data = base64.b64decode("".join(rows[1:]))
+            await target.answer_document(
+                BufferedInputFile(data, filename=meta.get("name", "screen.png")),
+                caption=f"📸 {meta.get('w', '?')}×{meta.get('h', '?')}, {len(data)} байт",
+            )
+        except (ValueError, KeyError, IndexError) as exc:
+            await target.answer(f"❌ снимок: {html.escape(str(exc))}")
 
     @staticmethod
     def pretty(output: str | None) -> str:
@@ -141,6 +162,18 @@ class Bot:
             parsed = json.loads(text)
         except (ValueError, TypeError):
             return text
+        if isinstance(parsed, list) and parsed and isinstance(parsed[0], dict) and "pid" in parsed[0]:
+            # процессы
+            return "\n".join(
+                f"{p.get('pid')}  {p.get('name', '')}  {short(p.get('title') or '', 50)}"
+                for p in parsed
+            )
+        if isinstance(parsed, list) and parsed and isinstance(parsed[0], dict) and "laddr" in parsed[0]:
+            # соединения
+            return "\n".join(
+                f"{c.get('state', '?')}  {c.get('laddr')} → {c.get('raddr')}  pid {c.get('pid')}"
+                for c in parsed
+            )
         if isinstance(parsed, list):
             return "\n".join(
                 x.get("name", "") + ("/" if x.get("dir") else "") if isinstance(x, dict) else str(x)
@@ -159,6 +192,34 @@ class Bot:
 
     async def cmd_list(self, msg: Message) -> None:
         await msg.answer("Выбери ПК", reply_markup=self.agents_kb(await store.list_agents(0, PAGE, 0), 0, await store.count_agents()))
+
+    # ---------- модули (/module отправкой файла в ответ) ----------
+
+    async def cmd_modules(self, msg: Message) -> None:
+        rows = await modules.list_modules()
+        if not rows:
+            await msg.answer("Модулей нет. Пришли файл под подписью: /module <имя> [ver]")
+            return
+        lines = [f"<code>{r['module_id']}</code> {html.escape(r['name'])} v{html.escape(r['version'])} · {r['size']} Б" for r in rows]
+        await msg.answer("<b>Модули</b>\n" + "\n".join(lines))
+
+    async def cmd_module(self, msg: Message) -> None:
+        parts = (msg.text or "").split()
+        MOD_WAIT["name"] = parts[1][:64] if len(parts) > 1 else "module"
+        MOD_WAIT["version"] = parts[2][:32] if len(parts) > 2 else "0.1.0"
+        await msg.answer(f"📦 Пришли следующий файл — он станет модулем «{html.escape(MOD_WAIT['name'])}». /cancel — отмена.")
+
+    async def cmd_cancel(self, msg: Message) -> None:
+        MOD_WAIT["name"] = None
+        await msg.answer("Отменено")
+
+    async def cmd_mdelete(self, msg: Message) -> None:
+        parts = (msg.text or "").split()
+        if len(parts) < 2:
+            await msg.answer("Использование: /mdelete <module_id>")
+            return
+        ok = await modules.delete_module(parts[1])
+        await msg.answer("Удалён" if ok else "Нет такого модуля")
 
     async def cb_menu(self, cq: CallbackQuery) -> None:
         await cq.answer()
@@ -202,6 +263,37 @@ class Bot:
     async def cb_pwd(self, cq: CallbackQuery) -> None:
         await cq.answer()
         await self.run_task(cq.message, self._cid(cq), "pwd")
+
+    async def _simple_task(self, cq: CallbackQuery, cmd: str, label: str | None = None) -> None:
+        await cq.answer()
+        await self.agent_or_alert(cq)
+        await self.run_task(cq.message, self._cid(cq), cmd, label=label)
+
+    async def cb_procs(self, cq: CallbackQuery) -> None:
+        await self._simple_task(cq, "procs", "🏮 процессы")
+
+    async def cb_netstat(self, cq: CallbackQuery) -> None:
+        await self._simple_task(cq, "netstat", "🔌 соединения")
+
+    async def cb_shot(self, cq: CallbackQuery) -> None:
+        await self._simple_task(cq, "screenshot", "📸 снимок экрана")
+
+    async def cb_hw(self, cq: CallbackQuery) -> None:
+        await self._simple_task(cq, "hw", "🖥 железо")
+
+    async def cb_note(self, cq: CallbackQuery) -> None:
+        await cq.answer()
+        if await self.agent_or_alert(cq) is None:
+            return
+        ACTIVE["mode"] = "note"
+        await self.say(cq, "📝 Заметка к ПК (пусто — сотрёт)")
+
+    async def cb_kill(self, cq: CallbackQuery) -> None:
+        await cq.answer()
+        if await self.agent_or_alert(cq) is None:
+            return
+        ACTIVE["mode"] = "kill"
+        await self.say(cq, "🏮 PID для завершения")
 
     async def cb_hist(self, cq: CallbackQuery) -> None:
         rows = await store.history(self._cid(cq))
@@ -256,8 +348,33 @@ class Bot:
             await self.on_path(msg)
         elif mode == "download":
             await self.on_download(msg)
+        elif mode == "note":
+            await self.on_note(msg)
+        elif mode == "kill":
+            await self.on_kill(msg)
         else:
             await self.on_shell(msg)
+
+    async def on_note(self, msg: Message) -> None:
+        if msg.text is None:
+            return
+        agent_id = ACTIVE["agent"]
+        if not agent_id:
+            await msg.answer("Открой ПК: /menu")
+            return
+        await store.set_note(agent_id, msg.text[:200], "")
+        ACTIVE["mode"] = None
+        await msg.answer(f"📝 Заметка: {html.escape(msg.text[:200]) or '(стёрта)'}")
+
+    async def on_kill(self, msg: Message) -> None:
+        if msg.text is None:
+            return
+        agent_id = ACTIVE["agent"]
+        if not agent_id:
+            await msg.answer("Открой ПК: /menu")
+            return
+        ACTIVE["mode"] = None
+        await self.run_task(msg, agent_id, "kill", msg.text.strip(), label=f"kill {msg.text.strip()}")
 
     async def on_shell(self, msg: Message) -> None:
         if msg.text is None:
@@ -297,12 +414,22 @@ class Bot:
                 pass
 
     async def on_upload(self, msg: Message) -> None:
+        if msg.document is None:
+            return
+        if MOD_WAIT["name"]:
+            # файл-модуль
+            name, version = MOD_WAIT["name"], MOD_WAIT["version"] or "0.1.0"
+            MOD_WAIT["name"] = None
+            doc = await self.tg.download(msg.document)
+            manifest = await modules.store_module(name, doc.read(), version)
+            await msg.answer(
+                f"📦 <code>{html.escape(manifest['module_id'])}</code> · v{html.escape(version)} · "
+                f"{manifest['chunks']} чанков · {manifest['size']} Б"
+            )
+            return
         agent_id = ACTIVE["agent"]
         if not agent_id:
             await msg.answer("Открой ПК: /menu")
-            return
-        if not msg.document:
-            await msg.answer("Это не документ")
             return
         data = await self.tg.download(msg.document)
         payload = base64.b64encode(data.read()).decode()
@@ -314,6 +441,10 @@ def build_router(bot: Bot) -> Router:
     r.message(CommandStart())(bot.cmd_start)
     r.message(Command("menu"))(bot.cmd_start)
     r.message(Command("list"))(bot.cmd_list)
+    r.message(Command("modules"))(bot.cmd_modules)
+    r.message(Command("module"))(bot.cmd_module)
+    r.message(Command("mdelete"))(bot.cmd_mdelete)
+    r.message(Command("cancel"))(bot.cmd_cancel)
     # текстовые формы по режиму: shell — любой текст, path — после кнопки LS, download — после кнопки «Скачать»
     r.message(F.document)(bot.on_upload)
     r.message(F.text & ~F.text.startswith("/"))(bot.on_input)
@@ -328,4 +459,10 @@ def build_router(bot: Bot) -> Router:
     r.callback_query(F.data.startswith("path:"))(bot.cb_path)
     r.callback_query(F.data.startswith("dl:"))(bot.cb_download)
     r.callback_query(F.data.startswith("ul:"))(bot.cb_upload)
+    r.callback_query(F.data.startswith("procs:"))(bot.cb_procs)
+    r.callback_query(F.data.startswith("netstat:"))(bot.cb_netstat)
+    r.callback_query(F.data.startswith("shot:"))(bot.cb_shot)
+    r.callback_query(F.data.startswith("hw:"))(bot.cb_hw)
+    r.callback_query(F.data.startswith("note:"))(bot.cb_note)
+    r.callback_query(F.data.startswith("kill:"))(bot.cb_kill)
     return r

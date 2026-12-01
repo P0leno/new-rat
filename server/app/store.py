@@ -56,6 +56,12 @@ async def count_agents() -> int:
     return int(row["n"]) if row else 0
 
 
+async def set_note(agent_id: str, note: str, flag: str) -> None:
+    await db.execute(
+        "UPDATE agents SET note=?, flag=? WHERE id=?", (note[:200], flag[:40], agent_id)
+    )
+
+
 async def enqueue(agent_id: str, cmd: str, args=None) -> str:
     task_id = new_id()
     await db.execute(
@@ -94,6 +100,19 @@ async def get_task(task_id: str):
     return await db.fetchone("SELECT * FROM tasks WHERE id = ?", (task_id,))
 
 
+async def save_part(task_id: str, idx: int, total: int, body: str) -> list[str]:
+    """Копит часть результата (скриншот); возвращает все части, когда пришло total штук."""
+    await db.execute(
+        "INSERT INTO parts (task_id, idx, body) VALUES (?,?,?) ON CONFLICT(task_id, idx) DO UPDATE SET body=excluded.body",
+        (task_id, idx, body),
+    )
+    rows = await db.fetchall("SELECT idx, body FROM parts WHERE task_id = ? ORDER BY idx", (task_id,))
+    if total > 0 and len(rows) >= total and [r["idx"] for r in rows[:total]] == list(range(total)):
+        await db.execute("UPDATE tasks SET status='done', done_at=? WHERE id=?", (int(time.time()), task_id))
+        return [r["body"] for r in rows[:total]]
+    return []
+
+
 async def save_result(task_id: str, output, error: str | None) -> bool:
     """Сохраняет результат; False — если задача не известна или чужая."""
     task = await get_task(task_id)
@@ -108,6 +127,11 @@ async def save_result(task_id: str, output, error: str | None) -> bool:
         ("error" if error else "done", text, error, int(time.time()), task_id),
     )
     return True
+
+
+async def parts(task_id: str) -> list[str]:
+    rows = await db.fetchall("SELECT body FROM parts WHERE task_id = ? ORDER BY idx", (task_id,))
+    return [r["body"] for r in rows]
 
 
 async def history(agent_id: str, limit: int = 10):

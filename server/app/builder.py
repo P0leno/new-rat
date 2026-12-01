@@ -7,7 +7,7 @@ import shutil
 import zipfile
 from pathlib import Path
 
-from . import config
+from . import config, modules as modules_mod
 
 AGENT_DIR = Path(__file__).resolve().parent.parent.parent / "agent"
 
@@ -51,13 +51,17 @@ async def build_agent() -> Path:
 
 
 def pack(binary: Path, server_url: str) -> bytes:
-    """Кладёт exe, config.json и пустой state.dat в zip в памяти."""
+    """Кладёт exe, config.json, пустой state.dat и pub-ключ роя в zip в памяти."""
+    servers = [s.strip() for s in config.SERVERS if s.strip()]
     cfg = {"server_url": server_url, "secret": config.HOST_SECRET}
+    if servers:
+        cfg["servers"] = servers
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.write(binary, agent_name())
         zf.writestr("config.json", json.dumps(cfg, indent=2))
         zf.writestr("state.dat", json.dumps({"id": ""}))
+        zf.writestr("swarm.pub", modules_mod.public_key().hex())
     return buf.getvalue()
 
 

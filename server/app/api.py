@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 
 from aiohttp import web
 
-from . import builder, config, store
+from . import builder, config, modules, store
 
 log = logging.getLogger("api")
 MAX_BODY = 8 * 1024 * 1024
@@ -104,6 +104,10 @@ async def result(request: web.Request) -> web.Response:
     agent = request.match_info.get("agent_id")
     if agent and t["agent_id"] != agent:
         return web.json_response({"error": "foreign task"}, status=403)
+    index = data.get("index")
+    if index is not None:
+        parts = await store.save_part(task_id, int(index), int(data.get("total") or 0), str(data.get("output") or ""))
+        return web.json_response({"ok": True, "complete": bool(parts)})
     await store.save_result(task_id, data.get("output"), data.get("error") or None)
     return web.json_response({"ok": True})
 
@@ -130,6 +134,82 @@ async def agents(request: web.Request) -> web.Response:
     return web.json_response({"agents": [dict(r) for r in rows], "total": await store.count_agents()})
 
 
+async def agent_note(request: web.Request) -> web.Response:
+    data = await _json(request)
+    await store.set_note(request.match_info["agent_id"], str(data.get("note", "")), str(data.get("flag", "")))
+    return web.json_response({"ok": True})
+
+
+# ---------- модули / рой ----------
+
+async def module_upload(request: web.Request) -> web.Response:
+    name = (request.query.get("name") or "module").strip()[:64]
+    version = (request.query.get("version") or "0.1.0").strip()[:32]
+    blob = await request.read()
+    try:
+        manifest = await modules.store_module(name, blob, version)
+    except modules.ModuleError as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+    return web.json_response(
+        {"module_id": manifest["module_id"], "pub": manifest["pub"], "tree_hash": manifest["tree_hash"], "chunks": manifest["chunks"]}
+    )
+
+
+async def module_list(_: web.Request) -> web.Response:
+    return web.json_response({"modules": [dict(r) for r in await modules.list_modules()]})
+
+
+async def module_delete(request: web.Request) -> web.Response:
+    if not await modules.delete_module(request.match_info["module_id"]):
+        return web.json_response({"error": "unknown module"}, status=404)
+    return web.json_response({"ok": True})
+
+
+async def module_meta(request: web.Request) -> web.Response:
+    m = await modules.meta(request.match_info["module_id"])
+    if m is None:
+        return web.json_response({"error": "unknown module"}, status=404)
+    return web.json_response(m)
+
+
+async def module_chunk(request: web.Request) -> web.Response:
+    module_id = request.match_info["module_id"]
+    try:
+        n = int(request.match_info["n"])
+    except ValueError:
+        return web.json_response({"error": "bad chunk"}, status=400)
+    found = await modules.chunk(module_id, n)
+    if found is None:
+        return web.json_response({"error": "unknown chunk"}, status=404)
+    data, value = found
+    # метрика сида: сервер сам считает сбои
+    if request.query.get("bad"):
+        agent_id = request.query.get("agent") or ""
+        if agent_id:
+            await modules.bad_peer(module_id, n, agent_id)
+    return web.Response(body=data, content_type="application/octet-stream", headers={"X-BLAKE3": value})
+
+
+async def swarm_announce(request: web.Request) -> web.Response:
+    data = await _json(request)
+    module_id = str(data.get("module_id", ""))
+    try:
+        indices = [int(x) for x in data.get("chunks", [])]
+    except (TypeError, ValueError):
+        return web.json_response({"error": "chunks: int[]"}, status=400)
+    agent_id = request.match_info["agent_id"]
+    accepted = await modules.announce(agent_id, module_id, indices)
+    if not accepted:
+        return web.json_response({"error": "unknown module"}, status=404)
+    return web.json_response({"ok": True, "accepted": accepted})
+
+
+async def swarm_serve(request: web.Request) -> web.Response:
+    """Отметка «работаю сид-бордом» — обновляет last_seen."""
+    await store.touch(request.match_info["agent_id"])
+    return web.json_response({"ok": True})
+
+
 async def agent_tasks(request: web.Request) -> web.Response:
     rows = await store.history(request.match_info["agent_id"])
     return web.json_response({"tasks": [dict(r) for r in rows]})
@@ -144,5 +224,14 @@ def make_app() -> web.Application:
     app.router.add_get("/api/build", build)
     app.router.add_get("/api/agents", agents)
     app.router.add_get("/api/agents/{agent_id}/tasks", agent_tasks)
+    app.router.add_post("/api/agents/{agent_id}/note", agent_note)
+    # модули: загрузка/каталог/мета/чанки, рой
+    app.router.add_post("/api/modules", module_upload)
+    app.router.add_get("/api/modules", module_list)
+    app.router.add_delete("/api/modules/{module_id}", module_delete)
+    app.router.add_get("/api/swarm/meta/{module_id}", module_meta)
+    app.router.add_get("/api/swarm/chunk/{module_id}/{n}", module_chunk)
+    app.router.add_post("/api/swarm/announce/{agent_id}", swarm_announce)
+    app.router.add_post("/api/swarm/serve/{agent_id}", swarm_serve)
     app.router.add_get("/", lambda _: web.Response(text="new-rat"))
     return app

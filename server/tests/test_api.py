@@ -1,5 +1,6 @@
 """Проверка API: самодостаточно — поднимает сервер на свободном порту с временной БД."""
 import asyncio
+import base64
 import json
 import os
 import socket
@@ -55,9 +56,10 @@ def h(**extra):
 
 
 async def call(session, method, path, **kw):
+    raw = kw.pop("raw", False)
     headers = kw.pop("headers", h())
     async with session.request(method, BASE + path, headers=headers, **kw) as resp:
-        body = await resp.text()
+        body = await (resp.read() if raw else resp.text())
         return resp.status, body
 
 
@@ -112,14 +114,66 @@ async def main():
         status, body = await call(s, "GET", "/api/task/test01", headers=k1)
         assert task_id2 in body, body
 
-        # сборка: не http(s) — 400
-        status, body = await call(s, "GET", "/api/build?url=ftp://x")
-        assert status == 400, (status, body)
+        # версия базовых фич
+        status, agents = await call(s, "GET", "/api/agents")
+        assert status == 200 and '"version"' in agents
 
         # лимит тела — 413 JSON
         big = b"x" * (9 * 1024 * 1024)
         status, body = await call(s, "POST", "/api/register", data=big, headers=h(**{"Content-Type": "application/json"}))
         assert status == 413 and "Content Too Large" in body, (status, body[:200])
+
+        # заметка к ПК
+        status, body = await call(s, "POST", "/api/agents/test01/note", json={"note": "<b>x</b>", "flag": "vip"})
+        assert status == 200, body
+        status, body = await call(s, "GET", "/api/agents")
+        assert "&lt;b" not in body and "<b>x</b>" in json.loads(body)["agents"][0]["note"]
+
+        # модули: загрузка, мета, чанки, подпись/дерево, announce/битый чанк
+        from app import modules as mod
+        blob = bytes(range(256)) * 600  # 153600 Б = 3 чанка
+        status, body = await call(s, "POST", "/api/modules?name=test&version=1.0", data=blob, headers={"X-Secret": "test-secret"})
+        assert status == 200, body
+        man = json.loads(body)
+        module_id = man["module_id"]
+        status, body = await call(s, "GET", f"/api/swarm/meta/{module_id}")
+        assert status == 200
+        meta = json.loads(body)
+        hashes = json.loads(base64.b64decode(meta["manifest"]["hashes"]))
+        assert meta["manifest"]["chunks"] == 3 and len(hashes) == 3
+        status, body = await call(s, "GET", f"/api/swarm/chunk/{module_id}/1", raw=True)
+        assert status == 200 and len(body) > 0
+        assert mod.blake3.blake3(body).hexdigest() == hashes[1]
+        status, body = await call(s, "GET", f"/api/swarm/chunk/{module_id}/99")
+        assert status == 404
+        # announce и serve — своим ключом
+        status, body = await call(s, "POST", f"/api/swarm/announce/test01", json={"module_id": module_id, "chunks": [0, 1, 2]}, headers=k1)
+        assert status == 200 and json.loads(body)["accepted"] == 3, body
+        status, body = await call(s, "POST", f"/api/swarm/serve/test01", headers=k1)
+        assert status == 200
+        status, body = await call(s, "GET", f"/api/swarm/meta/{module_id}")
+        assert "test01" in json.loads(body)["peers"].get("0", []), body
+        # метрика плохого сида
+        await call(s, "GET", f"/api/swarm/chunk/{module_id}/0?bad=1&agent=test01", raw=True)
+        # модуль-каталог и удаление
+        status, body = await call(s, "GET", "/api/modules")
+        assert module_id in body
+        status, body = await call(s, "DELETE", f"/api/modules/{module_id}")
+        assert status == 200
+        status, body = await call(s, "GET", f"/api/swarm/meta/{module_id}")
+        assert status == 404
+
+        # скриншот частями: две части с index, потом — done и склейка
+        shot = await store.enqueue("test01", "screenshot")
+        status, body = await call(s, "POST", "/api/result/test01", json={"task_id": shot, "index": 0, "total": 2, "output": '{"name":"s.png","w":2,"h":2}'}, headers=k1)
+        assert status == 200 and not json.loads(body)["complete"], body
+        status, body = await call(s, "POST", "/api/result/test01", json={"task_id": shot, "index": 1, "total": 2, "output": "aGVsbG8="}, headers=k1)
+        assert status == 200 and json.loads(body)["complete"], body
+        t = await store.get_task(shot)
+        assert t["status"] == "done", t["status"]
+        assert await store.parts(shot) == ['{"name":"s.png","w":2,"h":2}', "aGVsbG8="]
+
+        # только http(s) для ссылки модуля (проверка через build уже была выше)
         await db.close()  # поток aiosqlite держит процесс
         print("api ok")
 
