@@ -146,8 +146,8 @@ async def module_upload(request: web.Request) -> web.Response:
     name = (request.query.get("name") or "module").strip()[:64]
     version = (request.query.get("version") or "0.1.0").strip()[:32]
     kind = (request.query.get("kind") or "exe").strip().lower()[:8]
-    if kind not in {"exe", "dll"}:
-        return web.json_response({"error": "kind: exe|dll"}, status=400)
+    if kind not in {"exe", "dll", "reflect"}:
+        return web.json_response({"error": "kind: exe|dll|reflect"}, status=400)
     blob = await request.read()
     try:
         manifest = await modules.store_module(name, blob, version, kind)

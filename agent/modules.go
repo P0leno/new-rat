@@ -316,6 +316,13 @@ func (m *moduleMgr) act(client *c2.Client, agentID string, args json.RawMessage)
 	out := map[string]any{"module_id": req.ModuleID, "kind": meta.Manifest.Kind}
 	start := time.Now()
 	switch meta.Manifest.Kind {
+	case "reflect":
+		r, err := injectModule(data, "Run")
+		if err != nil {
+			return nil, err
+		}
+		b, _ := json.Marshal(r)
+		out["output"] = string(b)
 	case "dll":
 		s, err := runDLL(data, req.ModuleID)
 		if err != nil {

@@ -145,6 +145,8 @@ async def main():
         assert json.loads(body)["manifest"]["kind"] == "dll"
         status, body = await call(s, "POST", "/api/modules?kind=sys", data=b"MZx")
         assert status == 400, (status, body)
+        status, body = await call(s, "POST", "/api/modules?kind=reflect", data=b"MZx")
+        assert status == 200, body
         status, body = await call(s, "GET", "/api/modules")
         assert dll_id in body and "dll" in body
         status, body = await call(s, "GET", f"/api/swarm/meta/{module_id}")

