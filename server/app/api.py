@@ -66,7 +66,7 @@ async def errors(request: web.Request, handler):
 
 
 async def health(_: web.Request) -> web.Response:
-    return web.json_response({"ok": True})
+    return web.json_response({"ok": True, "version": config.AGENT_VERSION})
 
 
 async def _json(request: web.Request) -> dict:

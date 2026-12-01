@@ -40,3 +40,6 @@ TLS_CERT = os.getenv("TLS_CERT", "")
 TLS_KEY = os.getenv("TLS_KEY", "")
 
 VERBOSE = _bool("VERBOSE")
+# Версия агента в сборке; garble (если установлен) обфусцирует сигнатуры Go.
+AGENT_VERSION = os.getenv("AGENT_VERSION", "0.1.0")
+GARBLE = _bool("GARBLE", True)

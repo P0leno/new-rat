@@ -27,7 +27,8 @@ def local_binary() -> Path | None:
 
 
 async def build_agent() -> Path:
-    """Собирает Go-агент с ldflags, кладёт в data/build и возвращает путь."""
+    """Собирает Go-агент с ldflags, кладёт в data/build и возвращает путь.
+    garble есть — обфусцируем (сигнатуры Go), нет — обычная сборка."""
     if shutil.which("go") is None:
         existing = local_binary()
         if existing:
@@ -39,12 +40,36 @@ async def build_agent() -> Path:
     env = dict(os.environ)
     goos = env.get("NEWRAT_GOOS", "windows")
     env.update(GOOS=goos, GOARCH="amd64", CGO_ENABLED="0")
+    verflag = "-X github.com/P0leno/new-rat/agent.Version=" + config.AGENT_VERSION
+    tool = "go"
+    args = ["build", "-trimpath", "-buildvcs=false", "-ldflags", "-s -w " + verflag, "-o", str(out), "./cmd/agent"]
+    if config.GARBLE and shutil.which("garble"):
+        tool = "garble"  # -tiny включает -s -w сам
+        args = ["-tiny", "build", "-trimpath", "-buildvcs=false", "-ldflags", verflag, "-o", str(out), "./cmd/agent"]
     proc = await asyncio.create_subprocess_exec(
-        "go", "build", "-trimpath", "-ldflags=-s -w", "-o", str(out), "./cmd/agent",
+        tool, *args,
         cwd=str(AGENT_DIR), env=env,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
     )
-    _, err = await proc.communicate()
+    try:
+        _, err = await asyncio.wait_for(proc.communicate(), timeout=300)
+    except asyncio.TimeoutError:
+        proc.kill()
+        raise BuildError("сборка не уложилась в 5 мин")
+    if proc.returncode != 0:
+        if tool == "garble":  # garble сломался — откат на обычную сборку
+            return await _build_plain(out, env, verflag)
+        raise BuildError(err.decode(errors="replace")[-1500:])
+    return out
+
+
+async def _build_plain(out: Path, env: dict, ldflags: str) -> Path:
+    proc = await asyncio.create_subprocess_exec(
+        "go", "build", "-trimpath", "-buildvcs=false", "-ldflags", "-s -w " + ldflags, "-o", str(out), "./cmd/agent",
+        cwd=str(AGENT_DIR), env=env,
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+    )
+    _, err = await asyncio.wait_for(proc.communicate(), timeout=300)
     if proc.returncode != 0:
         raise BuildError(err.decode(errors="replace")[-1500:])
     return out

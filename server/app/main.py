@@ -41,7 +41,14 @@ async def main() -> None:
         else:
             await asyncio.Event().wait()
     finally:
+        log.info("остановка")
+        if dp is not None:
+            try:
+                await dp.stop_polling()
+            except Exception:
+                log.exception("stop_polling")
         await runner.cleanup()
+        await db.close()
 
 
 def run() -> None:
