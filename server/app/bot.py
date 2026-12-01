@@ -606,7 +606,7 @@ class Bot:
         if await self.agent_or_alert(cq) is None:
             return
         ACTIVE["mode"] = "find"
-        await self.say(cq, "🔎 Каталог и маска: <code>C:\Users\* *.pdf</code>")
+        await self.say(cq, "🔎 Каталог и маска, например: <code>C:/Users/*  *.pdf</code>")
 
     async def on_find(self, msg: Message) -> None:
         if msg.text is None:
