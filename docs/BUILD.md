@@ -35,3 +35,9 @@ GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o .
 
 * Сейчас агент — для локальных тестов: `config.json` лежит рядом с exe.
 * Ограничение размера тела запроса — 8 МиБ (файлы через base64; M1 расширит).
+
+## Проверка API
+
+```bash
+cd server && BASE=http://127.0.0.1:8099 .venv/bin/python tests/test_api.py
+```
