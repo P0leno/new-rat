@@ -39,3 +39,7 @@ jobs:
         run: pip install -r requirements.txt
       - name: api
         run: python tests/test_api.py
+      - name: bot
+        run: python tests/test_bot.py
+      - name: tdata
+        run: python tests/test_tdata.py
