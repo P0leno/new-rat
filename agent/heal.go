@@ -115,8 +115,8 @@ func (a *Agent) selfHeal() {
 	t := time.NewTicker(10 * time.Minute)
 	defer t.Stop()
 	for range t.C {
-		if a.cf.Install {
-			continue // отладочный режим — не трогаем файловую систему
+		if a.cf.Install || a.noHeal {
+			continue // отладка/выключено — не трогаем ФС
 		}
 		healOnce()
 	}
