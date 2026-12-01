@@ -435,7 +435,8 @@ class Bot:
         mods = await store.status_counts()
         await msg.answer(
             f"🩺 версия {html.escape(config.AGENT_VERSION)} · публичный {html.escape(config.PUBLIC_URL)}\n"
-            f"БД <code>{html.escape(str(config.DB_PATH))}</code>\n"
+            f"БД <code>{html.escape(str(config.DB_PATH))}</code> "
+            f"{Path(config.DB_PATH).stat().st_size // 1024 if Path(config.DB_PATH).exists() else 0} КиБ\n"
             f"TLС {'вкл' if config.TLS_CERT else 'выкл'} · гаранд {'вкл' if config.GARBLE else 'выкл'} · "
             f"регистраций/мин {config.REG_PER_MIN}\n"
             f"ПК {mods['online']}/{mods['total']}, модулей {mods['modules']}")
