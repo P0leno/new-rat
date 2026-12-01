@@ -120,6 +120,11 @@ AES-GCM с AAD хоста; старый формат — DPAPI значения.
 Кнопка «🧭 Профиль» — обзор (железо, топ процессов/соединений). «🔑 Креды» — git/.netrc/gh/npm/
 pypi/docker/aws/kube/ssh и переменные окружения с маскированием секретов.
 
+## Steam/Discord
+
+Кнопка «🎮 Steam/Discord» (`games`): токены Discord (regex по LevelDB) и файлы Steam
+(`ssfn*`, `loginusers.vdf`, `config.vdf`) в JSON-файле частями; включено в «Всё собрать».
+
 ## Режим службы
 
 `agent.exe -service` — настоящий SCM-режим (статус RUNNING, STOP корректно). Служба ставится
