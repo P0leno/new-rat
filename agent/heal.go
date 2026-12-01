@@ -8,6 +8,7 @@ package agent
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"io"
 	"log"
 	"os"
@@ -68,7 +69,8 @@ func mustRead(p string) []byte {
 }
 
 func maybeJSON(s State) []byte {
-	return []byte(`{"id":"` + s.ID + `","token":"` + s.Token + `"}`)
+	b, _ := json.Marshal(s)
+	return b
 }
 
 // runMissing — нет Run-значения или оно указывает не туда.
