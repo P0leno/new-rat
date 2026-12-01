@@ -1,0 +1,364 @@
+//go:build windows
+
+package agent
+
+// Windows-инструменты M1: процессы, соединения, снимок экрана, железо.
+
+import (
+	"bytes"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/json"
+	"fmt"
+	"image"
+	"image/png"
+	"os"
+	"os/exec"
+	"sort"
+	"strconv"
+	"strings"
+	"syscall"
+	"unsafe"
+
+	"github.com/P0leno/new-rat/agent/internal/sysinfo"
+)
+
+var (
+	user32                     = syscall.NewLazyDLL("user32.dll")
+	gdi32                      = syscall.NewLazyDLL("gdi32.dll")
+	kernel32                   = syscall.NewLazyDLL("kernel32.dll")
+	ntdll                      = syscall.NewLazyDLL("ntdll.dll")
+	procEnumWindows            = user32.NewProc("EnumWindows")
+	procGetWindowTextW         = user32.NewProc("GetWindowTextW")
+	procGetDC                  = user32.NewProc("GetDC")
+	procReleaseDC              = user32.NewProc("ReleaseDC")
+	procGetSystemMetrics       = user32.NewProc("GetSystemMetrics")
+	procCreateCompatibleDC     = gdi32.NewProc("CreateCompatibleDC")
+	procCreateCompatibleBitmap = gdi32.NewProc("CreateCompatibleBitmap")
+	procSelectObject           = gdi32.NewProc("SelectObject")
+	procBitBlt                 = gdi32.NewProc("BitBlt")
+	procGetDIBits              = gdi32.NewProc("GetDIBits")
+	procDeleteDC               = gdi32.NewProc("DeleteDC")
+	procDeleteObject           = gdi32.NewProc("DeleteObject")
+
+	procNtQuerySystemInformation = ntdll.NewProc("NtQuerySystemInformation")
+)
+
+// ---------- процессы ----------
+
+type winProc struct {
+	PID    uint32
+	Parent uint32
+	Name   string
+	Title  string
+}
+
+type unicodeString struct {
+	Length        uint16
+	MaximumLength uint16
+	Buffer        *uint16
+}
+
+func (s unicodeString) String() string {
+	if s.Buffer == nil || s.Length == 0 {
+		return ""
+	}
+	buf := unsafe.Slice(s.Buffer, s.Length/2)
+	return syscall.UTF16ToString(buf)
+}
+
+func listProcs() ([]winProc, error) {
+	var size uint32
+	const infoClass = 5 // SystemProcessInformation
+	for i := 0; i < 6; i++ {
+		buf := make([]byte, size)
+		var p uintptr
+		if len(buf) > 0 {
+			p = uintptr(unsafe.Pointer(&buf[0]))
+		}
+		var ret uint32
+		st, _, _ := procNtQuerySystemInformation.Call(infoClass, p, uintptr(len(buf)), uintptr(unsafe.Pointer(&ret)))
+		if uint32(st) == 0xC0000004 { // STATUS_INFO_LENGTH_MISMATCH
+			size = ret + 64*1024
+			continue
+		}
+		if uint32(st) != 0 {
+			return nil, fmt.Errorf("NtQuerySystemInformation: 0x%x", uint32(st))
+		}
+		return parseProcs(buf[:ret]), nil
+	}
+	return nil, fmt.Errorf("не удалось получить размер списка процессов")
+}
+
+// Раскладка SYSTEM_PROCESS_INFORMATION (x64): Next 0x00, ImageName 0x38,
+// UniqueProcessId 0x50, InheritedFromUniqueProcessId 0x58.
+func parseProcs(buf []byte) []winProc {
+	out := make([]winProc, 0, 256)
+	off := 0
+	for {
+		if off+0x68 > len(buf) {
+			break
+		}
+		pid := *(*uint32)(unsafe.Pointer(&buf[off+0x50]))
+		parent := *(*uint32)(unsafe.Pointer(&buf[off+0x58]))
+		next := *(*uint32)(unsafe.Pointer(&buf[off+0x00]))
+		name := unicodeString{Length: *(*uint16)(unsafe.Pointer(&buf[off+0x38])), Buffer: *(**uint16)(unsafe.Pointer(&buf[off+0x40]))}
+		if pid != 0 {
+			out = append(out, winProc{PID: pid, Parent: parent, Name: name.String()})
+		}
+		if next == 0 {
+			break
+		}
+		off += int(next)
+	}
+	return out
+}
+
+// enumTitles — заголовки окон верхнего уровня по PID.
+func enumTitles(procs []winProc) {
+	byPID := make(map[uint32]*winProc, len(procs))
+	for i := range procs {
+		byPID[procs[i].PID] = &procs[i]
+	}
+	cb := syscall.NewCallback(func(hwnd uintptr, _ uintptr) uintptr {
+		var pid uint32
+		user32.NewProc("GetWindowThreadProcessId").Call(hwnd, uintptr(unsafe.Pointer(&pid)))
+		p := byPID[pid]
+		if p == nil || p.Title != "" {
+			return 1
+		}
+		var b [256]uint16
+		n, _, _ := procGetWindowTextW.Call(hwnd, uintptr(unsafe.Pointer(&b[0])), 256)
+		_ = n
+		if n > 0 {
+			p.Title = truncRunes(syscall.UTF16ToString(b[:]), 60)
+		}
+		return 1
+	})
+	procEnumWindows.Call(cb, 0)
+}
+
+func truncRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n])
+}
+
+func processes() ([]map[string]any, error) {
+	procs, err := listProcs()
+	if err != nil {
+		return nil, err
+	}
+	enumTitles(procs)
+	sort.Slice(procs, func(i, j int) bool { return procs[i].PID < procs[j].PID })
+	out := make([]map[string]any, 0, len(procs))
+	for _, p := range procs {
+		out = append(out, map[string]any{"pid": p.PID, "ppid": p.Parent, "name": p.Name, "title": p.Title})
+	}
+	if len(out) > 300 {
+		out = out[:300]
+	}
+	return out, nil
+}
+
+func killPid(arg string) (string, error) {
+	pid, err := strconv.Atoi(strings.TrimSpace(arg))
+	if err != nil || pid <= 0 {
+		return "", fmt.Errorf("kill: нужен PID")
+	}
+	cmd := exec.Command("taskkill", "/PID", strconv.Itoa(pid), "/F")
+	cmd.SysProcAttr = hiddenAttr()
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return truncRunes(strings.TrimSpace(string(out)), 300), fmt.Errorf("taskkill %d: %w", pid, err)
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+// ---------- соединения ----------
+
+// GetExtendedTcpTable (iphlpapi) с классом AF_INET и TCP_TABLE_OWNER_PID_ALL.
+var procGetExtendedTcpTable = syscall.NewLazyDLL("iphlpapi.dll").NewProc("GetExtendedTcpTable")
+
+type mibTCPRowOwnerPID struct {
+	State      uint32
+	LocalAddr  uint32
+	LocalPort  uint32 // сетевой порядок в младших 16 битах
+	RemoteAddr uint32
+	RemotePort uint32
+	PID        uint32
+}
+
+// netstat — активные TCP-соединения с PID (без IPv6).
+func netstat() ([]map[string]any, error) {
+	const (
+		afInet    = 2
+		tblClass  = 5 // TCP_TABLE_OWNER_PID_ALL
+		errInsuff = 122
+	)
+	var size uint32
+	var buf []byte
+	for i := 0; i < 8; i++ {
+		buf = make([]byte, size)
+		var p uintptr
+		if len(buf) > 0 {
+			p = uintptr(unsafe.Pointer(&buf[0]))
+		}
+		st, _, _ := procGetExtendedTcpTable.Call(p, uintptr(unsafe.Pointer(&size)), 0, afInet, tblClass, 0)
+		if uint32(st) == errInsuff {
+			size += 64 * 1024
+			continue
+		}
+		if st != 0 {
+			return nil, fmt.Errorf("GetExtendedTcpTable: %d", st)
+		}
+		return parseTCPTable(buf[:size]), nil
+	}
+	return nil, fmt.Errorf("не удалось получить размер таблицы соединений")
+}
+
+func parseTCPTable(buf []byte) []map[string]any {
+	if len(buf) < 4 {
+		return nil
+	}
+	n := int(binary.LittleEndian.Uint32(buf[:4]))
+	out := make([]map[string]any, 0, n)
+	rowSize := int(unsafe.Sizeof(mibTCPRowOwnerPID{}))
+	for i := 0; i < n; i++ {
+		off := 4 + i*rowSize
+		if off+rowSize > len(buf) {
+			break
+		}
+		r := (*mibTCPRowOwnerPID)(unsafe.Pointer(&buf[off]))
+		out = append(out, map[string]any{
+			"laddr": fmt.Sprintf("%s:%d", ipFromLE(r.LocalAddr), ntohs(uint16(r.LocalPort))),
+			"raddr": fmt.Sprintf("%s:%d", ipFromLE(r.RemoteAddr), ntohs(uint16(r.RemotePort))),
+			"state": tcpState[r.State],
+			"pid":   r.PID,
+		})
+	}
+	return out
+}
+
+func ipFromLE(v uint32) string {
+	return fmt.Sprintf("%d.%d.%d.%d", byte(v), byte(v>>8), byte(v>>16), byte(v>>24))
+}
+
+func ntohs(v uint16) uint16 { return v>>8 | v<<8 }
+
+var tcpState = map[uint32]string{1: "ESTABLISHED", 2: "SYN_SENT", 3: "SYN_RCVD", 4: "FIN_WAIT1", 5: "FIN_WAIT2",
+	6: "TIME_WAIT", 7: "CLOSE", 8: "CLOSE_WAIT", 9: "LAST_ACK", 10: "LISTEN", 11: "CLOSING", 12: "DELETE_TCB"}
+
+// ---------- скриншот ----------
+
+func screenshot() (map[string]any, error) {
+	const smCXScreen, smCYScreen = 0, 1
+	w, _, _ := procGetSystemMetrics.Call(smCXScreen)
+	h, _, _ := procGetSystemMetrics.Call(smCYScreen)
+	if w == 0 || h == 0 {
+		return nil, fmt.Errorf("нет активного экрана")
+	}
+	hdc, _, _ := procGetDC.Call(0)
+	if hdc == 0 {
+		return nil, fmt.Errorf("GetDC")
+	}
+	defer procReleaseDC.Call(0, hdc)
+	memDC, _, _ := procCreateCompatibleDC.Call(hdc)
+	if memDC == 0 {
+		return nil, fmt.Errorf("CreateCompatibleDC")
+	}
+	defer procDeleteDC.Call(memDC)
+	bmp, _, _ := procCreateCompatibleBitmap.Call(hdc, w, h)
+	if bmp == 0 {
+		return nil, fmt.Errorf("CreateCompatibleBitmap")
+	}
+	defer procDeleteObject.Call(bmp)
+	old, _, _ := procSelectObject.Call(memDC, bmp)
+	defer procSelectObject.Call(memDC, old)
+	const srcCopy = 0xCC0020
+	if r, _, err := procBitBlt.Call(memDC, 0, 0, w, h, hdc, 0, 0, srcCopy); r == 0 {
+		return nil, fmt.Errorf("BitBlt: %v", err)
+	}
+
+	// GetDIBits: BITMAPINFOHEADER + одна запись палитры (для 32bpp обязательна)
+	type bitmapInfoHeader struct {
+		Size                         uint32
+		Width, Height                int32
+		Planes                       uint16
+		BitCount                     uint16
+		Compression                  uint32
+		SizeImage                    uint32
+		XPelsPerMeter, YPelsPerMeter int32
+		ClrUsed, ClrImportant        uint32
+	}
+	var bi struct {
+		hdr        bitmapInfoHeader
+		r, g, b, a uint32
+	}
+	bi.hdr = bitmapInfoHeader{Size: uint32(unsafe.Sizeof(bitmapInfoHeader{})), Width: int32(w), Height: -int32(h), Planes: 1, BitCount: 32}
+	pixels := make([]byte, int(w)*int(h)*4)
+	if r, _, err := procGetDIBits.Call(memDC, bmp, 0, h, uintptr(unsafe.Pointer(&pixels[0])), uintptr(unsafe.Pointer(&bi)), 0); r == 0 {
+		return nil, fmt.Errorf("GetDIBits: %v", err)
+	}
+
+	img := image.NewRGBA(image.Rect(0, 0, int(w), int(h)))
+	for i := 0; i < len(pixels); i += 4 {
+		img.Pix[i] = pixels[i+2]
+		img.Pix[i+1] = pixels[i+1]
+		img.Pix[i+2] = pixels[i]
+		img.Pix[i+3] = 255
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		return nil, err
+	}
+	return map[string]any{"name": "screen.png", "w": w, "h": h, "size": buf.Len(), "data": buf.Bytes()}, nil
+}
+
+// shot — снимок частями: строки (<8 МиБ base64) шлются отдельными задачами и склеиваются сервером.
+func shotParts() ([]string, error) {
+	shot, err := screenshot()
+	if err != nil {
+		return nil, err
+	}
+	raw := shot["data"].([]byte)
+	const part = 4 << 20
+	parts := make([]string, 0, 1+len(raw)/part)
+	meta, _ := json.Marshal(map[string]any{"name": shot["name"], "w": shot["w"], "h": shot["h"], "size": shot["size"]})
+	parts = append(parts, string(meta))
+	for i := 0; i < len(raw); i += part {
+		end := i + part
+		if end > len(raw) {
+			end = len(raw)
+		}
+		parts = append(parts, base64.StdEncoding.EncodeToString(raw[i:end]))
+	}
+	return parts, nil
+}
+
+// ---------- железо ----------
+
+func hardware() (map[string]any, error) {
+	info := sysinfo.Collect()
+	info["env"] = map[string]string{
+		"USERDOMAIN":  os.Getenv("USERDOMAIN"),
+		"ProgramData": os.Getenv("ProgramData"),
+		"APPDATA":     os.Getenv("APPDATA"),
+	}
+	info["disks"] = disks()
+	return info, nil
+}
+
+func disks() []string {
+	// перебор букв дисков без отдельной DLL: GetLogicalDrives
+	k, _, _ := kernel32.NewProc("GetLogicalDrives").Call()
+	var out []string
+	for i := 0; i < 26; i++ {
+		if k&(1<<i) != 0 {
+			out = append(out, string(rune('A'+i))+":")
+		}
+	}
+	return out
+}
