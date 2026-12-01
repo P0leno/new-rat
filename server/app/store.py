@@ -77,6 +77,14 @@ async def prune(days: int = 7) -> int:
     return n
 
 
+async def os_dist() -> list:
+    return await db.fetchall("SELECT os, COUNT(*) AS n FROM agents GROUP BY os ORDER BY n DESC LIMIT 20")
+
+
+async def all_agents(limit: int = 5000):
+    return await db.fetchall("SELECT * FROM agents ORDER BY last_seen DESC LIMIT ?", (limit,))
+
+
 async def status_counts() -> dict:
     now = int(time.time())
     total = (await db.fetchone("SELECT COUNT(*) AS n FROM agents"))["n"]
