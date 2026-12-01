@@ -72,6 +72,10 @@ async def count_agents() -> int:
     return int(row["n"]) if row else 0
 
 
+async def set_base_url(agent_id: str, base: str) -> None:
+    await db.execute("UPDATE agents SET base_url=? WHERE id=?", (base[:200], agent_id))
+
+
 async def set_note(agent_id: str, note: str, flag: str) -> None:
     await db.execute(
         "UPDATE agents SET note=?, flag=? WHERE id=?", (note[:200], flag[:40], agent_id)

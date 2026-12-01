@@ -169,7 +169,12 @@ async def main():
         status, body = await call(s, "POST", f"/api/swarm/serve/test01", headers=k1)
         assert status == 200
         status, body = await call(s, "GET", f"/api/swarm/meta/{module_id}")
-        assert "test01" in json.loads(body)["peers"].get("0", []), body
+        peers = json.loads(body)["peers"].get("0", [])
+        assert any(p.get("id") == "test01" for p in peers), peers
+        # base отправляется при serve и попадает в узлы
+        await call(s, "POST", "/api/swarm/serve/test01?base=http://seed:9/", headers=k1)
+        status, body = await call(s, "GET", f"/api/swarm/meta/{module_id}")
+        assert any(p.get("base") == "http://seed:9/" for p in json.loads(body)["peers"].get("0", []))
         # метрика плохого сида
         await call(s, "GET", f"/api/swarm/chunk/{module_id}/0?bad=1&agent=test01", raw=True)
         # модуль-каталог и удаление

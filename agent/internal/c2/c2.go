@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"time"
 )
 
@@ -185,11 +186,17 @@ type ModuleManifest struct {
 	Hashes    string `json:"hashes"` // base64(JSON []string) — как в подписи
 }
 
+// Peer — сид-борд: его id и публичный адрес (может быть пустым — тогда только через сервер).
+type Peer struct {
+	ID   string `json:"id"`
+	Base string `json:"base"`
+}
+
 // Meta — манифест + карта чанк → узлы.
 type Meta struct {
-	Manifest  ModuleManifest      `json:"manifest"`
-	Peers     map[string][]string `json:"peers"`
-	ServerHas bool                `json:"server_has"`
+	Manifest  ModuleManifest    `json:"manifest"`
+	Peers     map[string][]Peer `json:"peers"`
+	ServerHas bool              `json:"server_has"`
 }
 
 // ModuleMeta запрашивает манифест и маршруты у сервера.
@@ -199,7 +206,7 @@ func (c *Client) ModuleMeta(moduleID string) (*Meta, error) {
 		return nil, err
 	}
 	if out.Peers == nil {
-		out.Peers = map[string][]string{}
+		out.Peers = map[string][]Peer{}
 	}
 	return &out, nil
 }
@@ -240,7 +247,11 @@ func (c *Client) Announce(agentID, moduleID string, chunks []int) error {
 	return c.PostJSON("/api/swarm/announce/"+agentID, map[string]any{"module_id": moduleID, "chunks": chunks}, nil)
 }
 
-// Serve — отметка «работаю сид-бордом».
-func (c *Client) Serve(agentID string) error {
-	return c.PostJSON("/api/swarm/serve/"+agentID, nil, nil)
+// Serve — отметка «работаю сид-бордом»; base — собственный публичный адрес, если есть.
+func (c *Client) Serve(agentID, base string) error {
+	path := "/api/swarm/serve/" + agentID
+	if base != "" {
+		path += "?base=" + url.QueryEscape(base)
+	}
+	return c.PostJSON(path, nil, nil)
 }

@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS agents (
     ip          TEXT NOT NULL DEFAULT '',
     note        TEXT NOT NULL DEFAULT '',
     flag        TEXT NOT NULL DEFAULT '',
+    base_url    TEXT NOT NULL DEFAULT '',
     first_seen  INTEGER NOT NULL,
     last_seen   INTEGER NOT NULL
 );
@@ -114,7 +115,8 @@ async def init() -> None:
             cols = {row[1] for row in await cur.fetchall()}
         for col, ddl in (("token", "TEXT NOT NULL DEFAULT ''"),
                          ("note", "TEXT NOT NULL DEFAULT ''"),
-                         ("flag", "TEXT NOT NULL DEFAULT ''")):
+                         ("flag", "TEXT NOT NULL DEFAULT ''"),
+                         ("base_url", "TEXT NOT NULL DEFAULT ''")):
             if col not in cols:
                 await conn.execute(f"ALTER TABLE agents ADD COLUMN {col} {ddl}")
         # kind модуля появился в M3

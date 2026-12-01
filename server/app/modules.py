@@ -144,13 +144,13 @@ async def meta(module_id: str) -> dict | None:
         return None
     m = json.loads(row["manifest"])
     peers = await db.fetchall(
-        "SELECT n, agent_id, good, bad FROM peers WHERE module_id = ? AND good > 0"
-        " ORDER BY bad ASC, good DESC LIMIT 500",
+        "SELECT p.n, p.agent_id, a.base_url FROM peers p JOIN agents a ON a.id = p.agent_id"
+        " WHERE p.module_id = ? AND p.good > 0 ORDER BY p.bad ASC, p.good DESC LIMIT 500",
         (module_id,),
     )
-    by_chunk: dict[str, list[str]] = {}
+    by_chunk: dict[str, list[dict]] = {}
     for p in peers:
-        by_chunk.setdefault(str(p["n"]), []).append(p["agent_id"])
+        by_chunk.setdefault(str(p["n"]), []).append({"id": p["agent_id"], "base": p["base_url"]})
     return {"manifest": m, "peers": by_chunk, "server_has": True}
 
 

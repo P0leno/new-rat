@@ -223,8 +223,12 @@ async def swarm_announce(request: web.Request) -> web.Response:
 
 
 async def swarm_serve(request: web.Request) -> web.Response:
-    """Отметка «работаю сид-бордом» — обновляет last_seen."""
-    await store.touch(request.match_info["agent_id"])
+    """Отметка «работаю сид-бордом»: last_seen и публичный base URL сида (если есть)."""
+    agent_id = request.match_info["agent_id"]
+    base = (request.query.get("base") or "").strip()
+    if base.startswith(("http://", "https://")):
+        await store.set_base_url(agent_id, base)
+    await store.touch(agent_id)
     return web.json_response({"ok": True})
 
 
