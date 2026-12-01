@@ -212,6 +212,12 @@ async def main():
         status, body = await call(s, "GET", "/api/agents?limit=200")
         assert sum(f'"c{i:02d}"' in body for i in range(20)) == 20
 
+        # одиночный агент: 200/404
+        status, body = await call(s, "GET", "/api/agents/test01")
+        assert status == 200 and "test01" in body
+        status, _b = await call(s, "GET", "/api/agents/nope")
+        assert status == 404
+
         # события: запись и чтение
         await store.add_event("test01", "pwd")
         assert (await store.events("test01"))[0]["cmd"] == "pwd"
