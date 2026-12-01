@@ -162,7 +162,7 @@ class Bot:
         return (
             f"{mark(agent['last_seen'])} <b>{html.escape(agent['hostname'])}</b> @ <code>{agent['id']}</code>\n"
             f"👤 {html.escape(agent['username'])}\n"
-            f"💬 {html.escape(short(agent['ip'], 40))} · v{html.escape(agent['version'])}\n"
+            f"💬 {html.escape(short(agent['ip'], 40))}{(' · ' + html.escape(agent['country'])) if agent['country'] else ''} · v{html.escape(agent['version'])}\n"
             f"👁 {human_age(agent['last_seen'])} назад" + note + stale
         )
 

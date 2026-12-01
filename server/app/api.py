@@ -2,6 +2,7 @@
 import logging
 import secrets
 import ssl
+import aiohttp
 from urllib.parse import urlparse
 
 from aiohttp import web
@@ -102,12 +103,30 @@ async def _json(request: web.Request) -> dict:
         raise web.HTTPBadRequest(reason="invalid json")
 
 
+async def country_of(ip: str) -> str:
+    if not config.GEO or ip.startswith(("10.", "192.168.", "127.")):
+        return ""
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=2)) as sess:
+            async with sess.get(f"http://ip-api.com/json/{ip}?fields=countryCode") as r:
+                if r.status == 200:
+                    return (await r.json()).get("countryCode", "")[:8]
+    except Exception:
+        pass
+    return ""
+
+
 async def register(request: web.Request) -> web.Response:
     if not _reg_ok(client_ip(request)):
         return web.json_response({"error": "too many"}, status=429)
     data = await _json(request)
     token = secrets.token_hex(24)
-    res = await store.register(data, client_ip(request), token)
+    ip = client_ip(request)
+    res = await store.register(data, ip, token)
+    if res["new"]:
+        c = await country_of(ip)
+        if c:
+            await store.set_country(res["id"], c)
     if res["new"]:
         agent = await store.get_agent(res["id"])
         for bot, chat_id in _bots:

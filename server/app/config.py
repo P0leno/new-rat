@@ -44,6 +44,8 @@ TLS_CERT = os.getenv("TLS_CERT", "")
 TLS_KEY = os.getenv("TLS_KEY", "")
 
 VERBOSE = _bool("VERBOSE")
+# Геолокация IP при регистрации (внешний ip-api.com).
+GEO = _bool("GEO", True)
 # Регистраций с одного IP в минуту.
 REG_PER_MIN = _int("REG_PER_MIN", 30)
 # Версия агента в сборке; garble (если установлен) обфусцирует сигнатуры Go.
