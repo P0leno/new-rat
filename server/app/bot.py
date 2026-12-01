@@ -549,7 +549,10 @@ class Bot:
     async def cmd_loot(self, msg: Message) -> None:
         q = (msg.text or "").split(maxsplit=1)
         q = q[1].strip() if len(q) > 1 else ""
-        rows = await (store.loot_search(q) if q else store.loot(None, 20))
+        if q.startswith("kind:"):
+            rows = await store.loot_kind(q[5:].strip())
+        else:
+            rows = await (store.loot_search(q) if q else store.loot(None, 20))
         if not rows:
             await msg.answer("Добычи ещё нет")
             return
