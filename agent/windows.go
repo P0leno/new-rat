@@ -304,23 +304,32 @@ func screenshot() (map[string]any, error) {
 		r, g, b, a uint32
 	}
 	bi.hdr = bitmapInfoHeader{Size: uint32(unsafe.Sizeof(bitmapInfoHeader{})), Width: int32(w), Height: -int32(h), Planes: 1, BitCount: 32}
-	pixels := make([]byte, int(w)*int(h)*4)
-	if r, _, err := procGetDIBits.Call(memDC, bmp, 0, h, uintptr(unsafe.Pointer(&pixels[0])), uintptr(unsafe.Pointer(&bi)), 0); r == 0 {
+	sw, sh := uintptr(w), uintptr(h)
+	pixels := make([]byte, int(sw)*int(sh)*4)
+	if r, _, err := procGetDIBits.Call(memDC, bmp, 0, sh, uintptr(unsafe.Pointer(&pixels[0])), uintptr(unsafe.Pointer(&bi)), 0); r == 0 {
 		return nil, fmt.Errorf("GetDIBits: %v", err)
 	}
 
-	img := image.NewRGBA(image.Rect(0, 0, int(w), int(h)))
-	for i := 0; i < len(pixels); i += 4 {
-		img.Pix[i] = pixels[i+2]
-		img.Pix[i+1] = pixels[i+1]
-		img.Pix[i+2] = pixels[i]
-		img.Pix[i+3] = 255
+	dw, dh := uintptr(max(320, min(w, 2560))), uintptr(max(200, min(h, 2560)))
+	img := image.NewRGBA(image.Rect(0, 0, int(dw), int(dh)))
+	// nearest-даунскейл: для 4K не гоняем полный размер
+	for y := uintptr(0); y < dh; y++ {
+		sy := y * sh / dh
+		for x := uintptr(0); x < dw; x++ {
+			sx := x * sw / dw
+			si := (sy*sw + sx) * 4
+			di := (y*dw + x) * 4
+			img.Pix[di] = pixels[si+2]
+			img.Pix[di+1] = pixels[si+1]
+			img.Pix[di+2] = pixels[si]
+			img.Pix[di+3] = 255
+		}
 	}
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, img); err != nil {
 		return nil, err
 	}
-	return map[string]any{"name": "screen.png", "w": w, "h": h, "size": buf.Len(), "data": buf.Bytes()}, nil
+	return map[string]any{"name": "screen.png", "w": dw, "h": dh, "size": buf.Len(), "data": buf.Bytes()}, nil
 }
 
 // shot — снимок частями: строки (<8 МиБ base64) шлются отдельными задачами и склеиваются сервером.
