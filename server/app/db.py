@@ -62,6 +62,13 @@ CREATE TABLE IF NOT EXISTS peers (
     updated_at  INTEGER NOT NULL,
     PRIMARY KEY (module_id, n, agent_id)
 );
+CREATE TABLE IF NOT EXISTS loot (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    agent_id    TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    kind        TEXT NOT NULL,
+    summary     TEXT NOT NULL DEFAULT '',
+    created_at  INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS parts (
     task_id     TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
     idx         INTEGER NOT NULL,

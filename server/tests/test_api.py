@@ -190,6 +190,11 @@ async def main():
         assert t["status"] == "done", t["status"]
         assert await store.parts(shot) == ['{"name":"s.png","w":2,"h":2}', "aGVsbG8="]
 
+        # лут: запись и чтение
+        await store.add_loot("test01", "браузеры", "logins=3")
+        rows = await store.loot("test01")
+        assert rows and rows[0]["summary"] == "logins=3"
+
         # только http(s) для ссылки модуля (проверка через build уже была выше)
         await db.close()  # поток aiosqlite держит процесс
         print("api ok")

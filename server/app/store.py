@@ -133,6 +133,21 @@ async def parts(task_id: str) -> list[str]:
     return [r["body"] for r in rows]
 
 
+async def add_loot(agent_id: str, kind: str, summary: str) -> None:
+    await db.execute(
+        "INSERT INTO loot (agent_id, kind, summary, created_at) VALUES (?,?,?,?)",
+        (agent_id, kind, summary[:600], int(time.time())),
+    )
+
+
+async def loot(agent_id: str | None = None, limit: int = 20):
+    if agent_id:
+        return await db.fetchall(
+            "SELECT * FROM loot WHERE agent_id = ? ORDER BY id DESC LIMIT ?", (agent_id, limit)
+        )
+    return await db.fetchall("SELECT * FROM loot ORDER BY id DESC LIMIT ?", (limit,))
+
+
 async def history(agent_id: str, limit: int = 10):
     return await db.fetchall(
         "SELECT * FROM tasks WHERE agent_id=? AND status IN ('done','error') ORDER BY done_at DESC LIMIT ?",
