@@ -12,7 +12,7 @@ import (
 func main() {
 	log.SetFlags(log.Ltime)
 	if len(os.Args) > 1 && (os.Args[1] == "-service" || os.Args[1] == "service") {
-		agent.RunAsService()
+		agent.RunAsService() // если не из SCM — сам уйдёт в обычный режим
 		return
 	}
 	if err := agent.Run(); err != nil {

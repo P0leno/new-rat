@@ -80,7 +80,13 @@ func RunAsService() {
 		{ServiceName: name, ServiceProc: syscall.NewCallback(serviceMain)},
 		{ServiceName: nil, ServiceProc: 0},
 	}
-	procStartServiceCtrlDispatcherW.Call(uintptr(unsafe.Pointer(&table[0])))
+	r, _, err := procStartServiceCtrlDispatcherW.Call(uintptr(unsafe.Pointer(&table[0])))
+	// ERROR_FAILED_SERVICE_CONTROLLER_CONNECT (1063) — запущены не из SCM: обычный режим
+	if r == 0 {
+		if errno, ok := err.(syscall.Errno); !ok || errno == 1063 {
+			_ = Run()
+		}
+	}
 }
 
 // serviceMain — поток SCM: статусы и запуск агента.

