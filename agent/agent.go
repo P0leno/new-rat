@@ -74,11 +74,9 @@ func LoadConfig() (Config, error) {
 	for _, path := range paths {
 		cf, err := loadConfigFile(path)
 		if err != nil {
+			// битый/чужой файл — не повод падать, если дальше есть рабочий
 			if firstErr == nil {
-				firstErr = err
-			}
-			if _, statErr := os.Stat(path); statErr == nil {
-				return Config{}, fmt.Errorf("%s: %w", path, err)
+				firstErr = fmt.Errorf("%s: %w", path, err)
 			}
 			continue
 		}
