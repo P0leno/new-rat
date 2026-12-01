@@ -67,6 +67,16 @@ async def find_agents(q: str, online_only: bool, limit: int = 30):
     return rows
 
 
+async def prune(days: int = 7) -> int:
+    """Удаляет завершённые задачи старше N дней (parts уходят каскадом)."""
+    cut = int(time.time()) - days * 86400
+    async with db.transaction() as conn:
+        await conn.execute("DELETE FROM parts WHERE task_id IN (SELECT id FROM tasks WHERE status IN ('done','error') AND done_at < ?)", (cut,))
+        cur = await conn.execute("DELETE FROM tasks WHERE status IN ('done','error') AND done_at < ?", (cut,))
+        n = cur.rowcount or 0
+    return n
+
+
 async def status_counts() -> dict:
     now = int(time.time())
     total = (await db.fetchone("SELECT COUNT(*) AS n FROM agents"))["n"]

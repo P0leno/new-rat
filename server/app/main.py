@@ -5,9 +5,20 @@ import logging
 from aiogram import Bot as TG, Dispatcher
 from aiohttp import web
 
-from . import api, bot as botmod, config, db
+from . import api, bot as botmod, config, db, store
 
 log = logging.getLogger("main")
+
+
+async def prune_loop() -> None:
+    while True:
+        await asyncio.sleep(6 * 3600)
+        try:
+            n = await store.prune()
+            if n:
+                log.info("чистка: удалено задач %d", n)
+        except Exception:
+            log.exception("чистка")
 
 
 async def serve_api() -> web.AppRunner:
@@ -28,6 +39,7 @@ async def main() -> None:
         log.warning("PUBLIC_URL=%s — снаружи до сервера не достучаться", config.PUBLIC_URL)
     await db.init()
     runner = await serve_api()
+    cleaner = asyncio.create_task(prune_loop())
 
     tg = TG(config.BOT_TOKEN) if config.BOT_TOKEN else None
     dp = None
@@ -49,6 +61,7 @@ async def main() -> None:
                 await dp.stop_polling()
             except Exception:
                 log.exception("stop_polling")
+        cleaner.cancel()
         await runner.cleanup()
         await db.close()
 
