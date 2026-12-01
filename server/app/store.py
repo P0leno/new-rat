@@ -90,6 +90,10 @@ async def stale_count(version: str) -> int:
     return int(row["n"]) if row else 0
 
 
+async def flagged(limit: int = 50):
+    return await db.fetchall("SELECT * FROM agents WHERE flag != '' ORDER BY last_seen DESC LIMIT ?", (limit,))
+
+
 async def status_counts() -> dict:
     now = int(time.time())
     total = (await db.fetchone("SELECT COUNT(*) AS n FROM agents"))["n"]
