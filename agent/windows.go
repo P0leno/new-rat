@@ -486,3 +486,27 @@ func showBox(text string) (string, error) {
 	procMessageBoxW.Call(0, uintptr(unsafe.Pointer(tp)), uintptr(unsafe.Pointer(cp)), mbOk|mbIconInfo|mbTopmost)
 	return "окно показано", nil
 }
+
+// power — sleep|hibernate|reboot|shutdown|lock.
+func power(action string) (string, error) {
+	var cmd *exec.Cmd
+	switch strings.ToLower(strings.TrimSpace(action)) {
+	case "sleep":
+		cmd = exec.Command("rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0")
+	case "hibernate":
+		cmd = exec.Command("shutdown", "/h")
+	case "reboot":
+		cmd = exec.Command("shutdown", "/r", "/t", "5")
+	case "shutdown":
+		cmd = exec.Command("shutdown", "/s", "/t", "5")
+	case "lock":
+		cmd = exec.Command("rundll32.exe", "user32.dll,LockWorkStation")
+	default:
+		return "", fmt.Errorf("питание: sleep|hibernate|reboot|shutdown|lock")
+	}
+	cmd.SysProcAttr = hiddenAttr()
+	if err := cmd.Start(); err != nil {
+		return "", err
+	}
+	return "выполнено: " + action, nil
+}

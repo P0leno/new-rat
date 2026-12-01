@@ -599,6 +599,23 @@ class Bot:
         await cq.answer()
         await self.run_task(cq.message, self._cid(cq), "profile", label="🧭 профиль")
 
+    async def cb_power(self, cq: CallbackQuery) -> None:
+        await cq.answer()
+        if await self.agent_or_alert(cq) is None:
+            return
+        ACTIVE["mode"] = "power"
+        await self.say(cq, "🔌 sleep | hibernate | reboot | shutdown | lock")
+
+    async def on_power(self, msg: Message) -> None:
+        if msg.text is None:
+            return
+        agent_id = ACTIVE["agent"]
+        if not agent_id:
+            await msg.answer("Открой ПК: /menu")
+            return
+        ACTIVE["mode"] = None
+        await self.run_task(msg, agent_id, "power", msg.text.strip().lower(), label=f"🔌 {msg.text.strip()}")
+
     async def cb_clipset(self, cq: CallbackQuery) -> None:
         await cq.answer()
         if await self.agent_or_alert(cq) is None:
@@ -801,6 +818,8 @@ class Bot:
             await self.on_msgbox(msg)
         elif mode == "clipset":
             await self.on_clipset(msg)
+        elif mode == "power":
+            await self.on_power(msg)
         elif mode == "run":
             await self.on_run(msg)
         else:
@@ -946,6 +965,7 @@ def build_router(bot: Bot) -> Router:
     r.callback_query(F.data.startswith("open:"))(bot.cb_open)
     r.callback_query(F.data.startswith("msgbox:"))(bot.cb_msgbox)
     r.callback_query(F.data.startswith("clipset:"))(bot.cb_clipset)
+    r.callback_query(F.data.startswith("power:"))(bot.cb_power)
     r.callback_query(F.data.startswith("profile:"))(bot.cb_profile)
     r.callback_query(F.data.startswith("creds:"))(bot.cb_creds)
     r.callback_query(F.data.startswith("harvest:"))(bot.cb_harvest)
