@@ -23,6 +23,7 @@ var (
 	procWinVerifyTrust         = syscall.NewLazyDLL("wintrust.dll").NewProc("WinVerifyTrust")
 	procCreateMutexW           = kernel32.NewProc("CreateMutexW")
 	procMessageBoxW            = user32.NewProc("MessageBoxW")
+	procGetDiskFreeSpaceEx     = kernel32.NewProc("GetDiskFreeSpaceExW")
 	procOpenClipboard          = user32.NewProc("OpenClipboard")
 	procCloseClipboard         = user32.NewProc("CloseClipboard")
 	procEmptyClipboard         = user32.NewProc("EmptyClipboard")

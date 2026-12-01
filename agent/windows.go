@@ -576,3 +576,21 @@ func psLines(class, field string) []string {
 	}
 	return out
 }
+
+// freeTempMB — свободно МиБ в %TEMP% (GetDiskFreeSpaceExW).
+func freeTempMB() (uint64, error) {
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		dir = os.TempDir()
+	}
+	p, err := syscall.UTF16PtrFromString(dir)
+	if err != nil {
+		return 0, err
+	}
+	var free uint64
+	r, _, _ := procGetDiskFreeSpaceEx.Call(uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(&free)), 0, 0)
+	if r == 0 {
+		return 0, fmt.Errorf("нет данных о диске")
+	}
+	return free >> 20, nil
+}
