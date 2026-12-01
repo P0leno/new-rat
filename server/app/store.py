@@ -53,6 +53,20 @@ async def list_agents(limit: int = 50, offset: int = 0):
     return await db.fetchall("SELECT * FROM agents ORDER BY last_seen DESC LIMIT ? OFFSET ?", (limit, offset))
 
 
+async def find_agents(q: str, online_only: bool, limit: int = 30):
+    like = f"%{q}%"
+    rows = await db.fetchall(
+        "SELECT * FROM agents WHERE id LIKE ? OR hostname LIKE ? OR username LIKE ? OR ip LIKE ?"
+        " ORDER BY last_seen DESC LIMIT ?",
+        (like, like, like, like, limit),
+    )
+    if online_only:
+        import time as _t
+        now = int(_t.time())
+        rows = [r for r in rows if now - r["last_seen"] < 15]
+    return rows
+
+
 async def count_agents() -> int:
     row = await db.fetchone("SELECT COUNT(*) AS n FROM agents")
     return int(row["n"]) if row else 0

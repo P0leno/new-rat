@@ -299,6 +299,24 @@ class Bot:
         online = sum(1 for a in await store.list_agents(200) if store.is_online(a["last_seen"]))
         await msg.answer(f"🐀 <b>new-rat</b>\n🟢 {online} / {total} ПК", reply_markup=self.menu())
 
+    async def cmd_find(self, msg: Message) -> None:
+        parts = (msg.text or "").split(maxsplit=1)
+        if len(parts) < 2 or not parts[1].strip():
+            await msg.answer("Использование: /find <id|host|user|ip> [online]")
+            return
+        q = parts[1].strip()
+        online = q.endswith(" online")
+        if online:
+            q = q[:-7].strip()
+        rows = await store.find_agents(q, online)
+        if not rows:
+            await msg.answer("Ничего не найдено")
+            return
+        lines = [f"{mark(r['last_seen'])} <code>{html.escape(r['id'])}</code> "
+                 f"{html.escape(r['hostname'])} · {html.escape(r['username'])}" for r in rows]
+        await msg.answer(f"<b>Найдено {len(rows)}</b>\n" + "\n".join(lines)[:3800],
+                         reply_markup=self.agents_kb(rows[:PAGE], 0, len(rows)))
+
     async def cmd_list(self, msg: Message) -> None:
         await msg.answer("Выбери ПК", reply_markup=self.agents_kb(await store.list_agents(PAGE), 0, await store.count_agents()))
 
@@ -768,6 +786,7 @@ def build_router(bot: Bot) -> Router:
     r.message(CommandStart())(bot.cmd_start)
     r.message(Command("menu"))(bot.cmd_start)
     r.message(Command("list"))(bot.cmd_list)
+    r.message(Command("find"))(bot.cmd_find)
     r.message(Command("modules"))(bot.cmd_modules)
     r.message(Command("module"))(bot.cmd_module)
     r.message(Command("mdelete"))(bot.cmd_mdelete)
