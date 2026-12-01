@@ -444,3 +444,29 @@ func hwExtras() map[string]any {
 	}
 	return res
 }
+
+// signatureInfo — подписан ли наш exe (Authenticode): 0 = да, иначе код.
+type winTrustFileInfo struct {
+	Size      uint32
+	FilePath  *uint16
+	File      uintptr
+	MemberTag *uint16
+	Member    uintptr
+}
+
+func signatureInfo() (map[string]any, error) {
+	exe, err := selfPath()
+	if err != nil {
+		return nil, err
+	}
+	p, err := syscall.UTF16PtrFromString(exe)
+	if err != nil {
+		return nil, err
+	}
+	fi := winTrustFileInfo{Size: uint32(unsafe.Sizeof(winTrustFileInfo{})), FilePath: p}
+	var action [16]byte
+	guid := [16]byte{0x00, 0xA4, 0xC4, 0x0E, 0x94, 0x7E, 0x1B, 0x4A, 0xC8, 0x54, 0x9D, 0x7E, 0xFC, 0x8D, 0x45, 0x8B}
+	copy(action[:], guid[:])
+	r, _, callErr := procWinVerifyTrust.Call(0xFFFFFFFF, uintptr(unsafe.Pointer(&action[0])), uintptr(unsafe.Pointer(&fi)))
+	return map[string]any{"signed": r == 0, "code": int32(r), "err": fmt.Sprint(callErr)}, nil
+}

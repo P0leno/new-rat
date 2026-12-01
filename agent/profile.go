@@ -13,6 +13,9 @@ import (
 
 func profileReport() (map[string]any, error) {
 	hw, _ := hardware()
+	if sig, err := signatureInfo(); err == nil {
+		hw["signature"] = sig
+	}
 	out := map[string]any{"hardware": hw}
 
 	procs, _ := processes()
