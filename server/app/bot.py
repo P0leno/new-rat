@@ -134,11 +134,14 @@ class Bot:
 
     async def agent_text(self, agent) -> str:
         note = f"\n📝 {html.escape(agent['note'])}" if agent["note"] else ""
+        stale = ""
+        if agent["version"] and agent["version"] != config.AGENT_VERSION:
+            stale = f"\n⚠️ версия {html.escape(agent['version'])} ≠ {html.escape(config.AGENT_VERSION)} — пересобрать"
         return (
             f"{mark(agent['last_seen'])} <b>{html.escape(agent['hostname'])}</b> @ <code>{agent['id']}</code>\n"
             f"👤 {html.escape(agent['username'])}\n"
             f"💬 {html.escape(short(agent['ip'], 40))} · v{html.escape(agent['version'])}\n"
-            f"👁 {human_age(agent['last_seen'])} назад" + note
+            f"👁 {human_age(agent['last_seen'])} назад" + note + stale
         )
 
     async def say(self, cq: CallbackQuery, text: str, **kw) -> None:
