@@ -187,11 +187,11 @@ class Bot:
 
     async def cmd_start(self, msg: Message) -> None:
         total = await store.count_agents()
-        online = sum(1 for a in await store.list_agents(0) if store.is_online(a["last_seen"]))
+        online = sum(1 for a in await store.list_agents(200) if store.is_online(a["last_seen"]))
         await msg.answer(f"🐀 <b>new-rat</b>\n🟢 {online} / {total} ПК", reply_markup=self.menu())
 
     async def cmd_list(self, msg: Message) -> None:
-        await msg.answer("Выбери ПК", reply_markup=self.agents_kb(await store.list_agents(0, PAGE, 0), 0, await store.count_agents()))
+        await msg.answer("Выбери ПК", reply_markup=self.agents_kb(await store.list_agents(PAGE), 0, await store.count_agents()))
 
     # ---------- модули (/module отправкой файла в ответ) ----------
 
@@ -230,7 +230,7 @@ class Bot:
         await cq.answer()
         page = int(cq.data.split(":")[1])
         total = await store.count_agents()
-        rows = await store.list_agents(0, PAGE, page * PAGE)
+        rows = await store.list_agents(PAGE, page * PAGE)
         text = f"🖥 <b>ПК {page * PAGE + 1}–{page * PAGE + len(rows)} из {total}</b>" if rows else "🖥 ПК нет"
         await self.say(cq, text, reply_markup=self.agents_kb(rows, page, total))
 
