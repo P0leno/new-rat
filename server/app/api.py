@@ -35,9 +35,13 @@ def _qint(request: web.Request, name: str, default: int, lo: int, hi: int) -> in
 
 
 def client_ip(request: web.Request) -> str:
-    fwd = request.headers.get("X-Forwarded-For", "")
-    # последний адрес добавил ближайший к нам прокси, его и берём
-    return (fwd.split(",")[-1].strip() if fwd else "") or (request.remote or "")
+    if config.TRUST_PROXY:
+        fwd = request.headers.get("X-Forwarded-For", "")
+        # последний адрес добавил ближайший к нам прокси, его и берём
+        ip = fwd.split(",")[-1].strip() if fwd else ""
+        if ip:
+            return ip[:64]
+    return request.remote or ""
 
 
 def _secret_ok(given: str) -> bool:
@@ -121,7 +125,11 @@ async def result(request: web.Request) -> web.Response:
         return web.json_response({"error": "foreign task"}, status=403)
     index = data.get("index")
     if index is not None:
-        parts = await store.save_part(task_id, _to_int(index, -1), _to_int(data.get("total")), str(data.get("output") or ""))
+        idx = _to_int(index, 0)
+        total = _to_int(data.get("total"))
+        if not 0 <= idx < config.MAX_PARTS or total > config.MAX_PARTS:
+            return web.json_response({"error": "index/total вне лимита"}, status=400)
+        parts = await store.save_part(task_id, idx, total, str(data.get("output") or ""))
         return web.json_response({"ok": True, "complete": bool(parts)})
     await store.save_result(task_id, data.get("output"), data.get("error") or None)
     return web.json_response({"ok": True})

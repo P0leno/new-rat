@@ -24,6 +24,8 @@ async def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     if not config.HOST_SECRET:
         raise SystemExit("HOST_SECRET не задан")
+    if "127.0.0.1" in config.PUBLIC_URL:
+        log.warning("PUBLIC_URL=%s — снаружи до сервера не достучаться", config.PUBLIC_URL)
     await db.init()
     runner = await serve_api()
 

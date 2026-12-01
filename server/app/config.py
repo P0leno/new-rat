@@ -34,6 +34,10 @@ SLEEP_MIN_SEC = _int("SLEEP_MIN_SEC", 30 * 60)
 SLEEP_MAX_SEC = _int("SLEEP_MAX_SEC", 90 * 60)
 TASK_TTL_SEC = _int("TASK_TTL_SEC", 24 * 3600)
 
+# Доверять X-Forwarded-For (включено, когда сервер за реверс-прокси).
+TRUST_PROXY = _bool("TRUST_PROXY", True)
+# Лимит частей одного результата (скрин/стилер).
+MAX_PARTS = _int("MAX_PARTS", 5000)
 BIND_HOST = os.getenv("BIND_HOST", "0.0.0.0")
 BIND_PORT = _int("BIND_PORT", 8080)
 TLS_CERT = os.getenv("TLS_CERT", "")

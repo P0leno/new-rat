@@ -195,6 +195,11 @@ async def main():
         assert t["status"] == "done", t["status"]
         assert await store.parts(shot) == ['{"name":"s.png","w":2,"h":2}', "aGVsbG8="]
 
+        # index/total вне лимита — 400
+        bad2 = await store.enqueue("test01", "screenshot")
+        status, body = await call(s, "POST", "/api/result/test01", json={"task_id": bad2, "index": 999999, "total": 5}, headers=k1)
+        assert status == 400, (status, body)
+
         # лут: запись и чтение
         await store.add_loot("test01", "браузеры", "logins=3")
         rows = await store.loot("test01")
