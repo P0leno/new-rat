@@ -156,6 +156,13 @@ func Run() error {
 			backoff = 2 * time.Second
 			continue
 		} else {
+			var se *c2.StatusError
+			if errors.As(err, &se) && (se.Code == 401 || se.Code == 403) {
+				// токен протух/удалён — форсируем перерегистрацию
+				log.Printf("c2: %d — сбрасываю ключ", se.Code)
+				a.client.SetKey("")
+				_ = saveState(State{ID: a.id})
+			}
 			log.Printf("c2: %v (retry in %s)", err, backoff)
 		}
 		time.Sleep(jitter(backoff))
