@@ -206,6 +206,19 @@ async def backup_to(path: str) -> None:
         await conn.execute("VACUUM INTO ?", (path,))
 
 
+async def restore_from(path: str) -> None:
+    import shutil
+    await db.close()
+    shutil.copyfile(path, config.DB_PATH)
+    for junk in (str(config.DB_PATH) + "-wal", str(config.DB_PATH) + "-shm"):
+        try:
+            import os
+            os.remove(junk)
+        except OSError:
+            pass
+    await db.init()
+
+
 async def add_event(agent_id: str, cmd: str) -> None:
     await db.execute("INSERT INTO events (agent_id, cmd, created_at) VALUES (?,?,?)",
                      (agent_id, cmd[:40], int(time.time())))
