@@ -5,13 +5,15 @@ import html
 import json
 import time
 
-from aiogram import Bot as TG, F
+from aiogram import Bot as TG, F, Router
 from aiogram.filters import Command, CommandStart
 from aiogram.types import BufferedInputFile, InlineKeyboardButton, InlineKeyboardMarkup, Message, CallbackQuery
 
 from . import builder, config, store
 
 PAGE = 8
+# Активный ПК для текстовых сообщений оператора (одна сессия-оператор).
+ACTIVE: dict[str, str | None] = {"agent": None}
 
 
 def short(s: str, n: int = 30) -> str:
@@ -89,6 +91,8 @@ class Bot:
         agent = await store.get_agent(self._cid(cq))
         if agent is None:
             await cq.answer("Нет такого ПК", show_alert=True)
+        else:
+            ACTIVE["agent"] = agent["id"]
         return agent
 
     async def agent_text(self, agent) -> str:
@@ -215,21 +219,21 @@ class Bot:
     async def on_shell(self, msg: Message) -> None:
         if msg.text is None:
             return
-        agent_id = MS.agent
+        agent_id = ACTIVE["agent"]
         if not agent_id:
             await msg.answer("Открой ПК: /menu")
             return
         await self.run_task(msg, agent_id, "shell", msg.text, label=msg.text)
 
     async def on_path(self, msg: Message) -> None:
-        agent_id = MS.agent
+        agent_id = ACTIVE["agent"]
         if not agent_id:
             await msg.answer("Открой ПК: /menu")
             return
         await self.run_task(msg, agent_id, "ls", msg.text, label=f"ls {msg.text}")
 
     async def on_download(self, msg: Message) -> None:
-        agent_id = MS.agent
+        agent_id = ACTIVE["agent"]
         if not agent_id:
             await msg.answer("Открой ПК: /menu")
             return
@@ -244,7 +248,7 @@ class Bot:
                 pass
 
     async def on_upload(self, msg: Message) -> None:
-        agent_id = MS.agent
+        agent_id = ACTIVE["agent"]
         if not agent_id:
             await msg.answer("Открой ПК: /menu")
             return
@@ -256,19 +260,7 @@ class Bot:
         await self.run_task(msg, agent_id, "upload", [msg.document.file_name, payload], label=msg.document.file_name)
 
 
-class _Session:
-    """Активный ПК для текстовых сообщений (один оператор)."""
-
-    def __init__(self) -> None:
-        self.agent: str | None = None
-
-
-MS = _Session()
-
-
-def build_router(bot: Bot):
-    from aiogram import Router
-
+def build_router(bot: Bot) -> Router:
     r = Router()
     r.message(CommandStart())(bot.cmd_start)
     r.message(Command("menu"))(bot.cmd_start)
@@ -285,17 +277,3 @@ def build_router(bot: Bot):
     r.callback_query(F.data.startswith("dl:"))(bot.cb_download)
     r.callback_query(F.data.startswith("ul:"))(bot.cb_upload)
     return r
-
-
-def attach(bot: Bot) -> None:
-    """Сохраняет активный ПК для текстовых форм по нажатию кнопки."""
-
-    orig = bot.agent_or_alert
-
-    async def wrapped(cq: CallbackQuery):
-        agent = await orig(cq)
-        if agent is not None:
-            MS.agent = agent["id"]
-        return agent
-
-    bot.agent_or_alert = wrapped

@@ -2,7 +2,7 @@ import asyncio
 
 import aiohttp
 
-BASE = "http://127.0.0.1:8080"
+BASE = __import__("os").getenv("BASE", "http://127.0.0.1:8099")
 SECRET = "test-secret"
 
 

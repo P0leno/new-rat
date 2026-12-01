@@ -3,7 +3,7 @@ import json
 import secrets
 import time
 
-from . import config, db
+from . import db
 
 
 def new_id() -> str:

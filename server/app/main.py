@@ -3,7 +3,6 @@ import asyncio
 import logging
 
 from aiogram import Bot as TG, Dispatcher
-from aiogram.filters import ChatMemberUpdatedFilter, IS_NOT_MEMBER, IS_MEMBER
 from aiohttp import web
 
 from . import api, bot as botmod, config, db
@@ -32,12 +31,11 @@ async def main() -> None:
     dp = None
     if tg is not None:
         ui = botmod.Bot(tg)
-        botmod.attach(ui)
         dp = Dispatcher()
         dp.include_router(botmod.build_router(ui))
         api.register_bot(ui)
-        dp.message.register(ui.on_shell, lambda m: botmod.MS.agent and m.text and not m.text.startswith("/"))
-        dp.message.register(ui.on_upload, lambda m: botmod.MS.agent and m.document is not None)
+        dp.message.register(ui.on_shell, lambda m: botmod.ACTIVE["agent"] and m.text and not m.text.startswith("/"))
+        dp.message.register(ui.on_upload, lambda m: botmod.ACTIVE["agent"] and m.document is not None)
 
     try:
         if dp is not None:
