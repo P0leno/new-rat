@@ -49,3 +49,5 @@ AGENT_VERSION = os.getenv("AGENT_VERSION", "0.1.0")
 GARBLE = _bool("GARBLE", True)
 # UPX-сжатие собранного exe (если upx есть), заметно уменьшает размер.
 UPX = _bool("UPX", True)
+# CONSOLE=1 — консольная сборка (видно окно, удобно отлаживать).
+CONSOLE = _bool("CONSOLE")

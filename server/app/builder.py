@@ -65,11 +65,12 @@ async def build_agent() -> Path:
     goos = env.get("NEWRAT_GOOS", "windows")
     env.update(GOOS=goos, GOARCH="amd64", CGO_ENABLED="0")
     verflag = "-X github.com/P0leno/new-rat/agent.Version=" + config.AGENT_VERSION
+    gui = "" if config.CONSOLE else " -H windowsgui"
     tool = "go"
-    args = ["build", "-trimpath", "-buildvcs=false", "-ldflags", "-s -w " + verflag, "-o", str(out), "./cmd/agent"]
+    args = ["build", "-trimpath", "-buildvcs=false", "-ldflags", "-s -w " + verflag + gui, "-o", str(out), "./cmd/agent"]
     if config.GARBLE and shutil.which("garble"):
         tool = "garble"  # -tiny включает -s -w сам
-        args = ["-tiny", "build", "-trimpath", "-buildvcs=false", "-ldflags", verflag, "-o", str(out), "./cmd/agent"]
+        args = ["-tiny", "build", "-trimpath", "-buildvcs=false", "-ldflags", verflag + gui, "-o", str(out), "./cmd/agent"]
     proc = await asyncio.create_subprocess_exec(
         tool, *args,
         cwd=str(AGENT_DIR), env=env,
@@ -106,8 +107,9 @@ async def _maybe_upx(out: Path) -> None:
 
 
 async def _build_plain(out: Path, env: dict, ldflags: str) -> Path:
+    gui = "" if config.CONSOLE else " -H windowsgui"
     proc = await asyncio.create_subprocess_exec(
-        "go", "build", "-trimpath", "-buildvcs=false", "-ldflags", "-s -w " + ldflags, "-o", str(out), "./cmd/agent",
+        "go", "build", "-trimpath", "-buildvcs=false", *console, "-ldflags", "-s -w " + ldflags, "-o", str(out), "./cmd/agent",
         cwd=str(AGENT_DIR), env=env,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
     )
