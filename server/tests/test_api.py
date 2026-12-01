@@ -160,6 +160,10 @@ async def main():
         status, body = await call(s, "GET", f"/api/swarm/chunk/{module_id}/99")
         assert status == 404
         # announce и serve — своим ключом
+        # мусорные index/total не дают 500
+        bad = await store.enqueue("test01", "screenshot")
+        status, body = await call(s, "POST", "/api/result/test01", json={"task_id": bad, "index": "x", "total": "y", "output": "m"}, headers=k1)
+        assert status == 200, (status, body)
         status, body = await call(s, "POST", f"/api/swarm/announce/test01", json={"module_id": module_id, "chunks": [0, 1, 2]}, headers=k1)
         assert status == 200 and json.loads(body)["accepted"] == 3, body
         status, body = await call(s, "POST", f"/api/swarm/serve/test01", headers=k1)

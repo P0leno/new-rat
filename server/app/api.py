@@ -26,6 +26,14 @@ def ssl_ctx() -> ssl.SSLContext | None:
     return ctx
 
 
+def _qint(request: web.Request, name: str, default: int, lo: int, hi: int) -> int:
+    try:
+        v = int(request.query.get(name, default))
+    except (TypeError, ValueError):
+        return default
+    return max(lo, min(v, hi))
+
+
 def client_ip(request: web.Request) -> str:
     fwd = request.headers.get("X-Forwarded-For", "")
     # последний адрес добавил ближайший к нам прокси, его и берём
@@ -95,6 +103,13 @@ async def task(request: web.Request) -> web.Response:
     return web.json_response({"task": t})
 
 
+def _to_int(value, default: int = 0) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
 async def result(request: web.Request) -> web.Response:
     data = await _json(request)
     task_id = str(data.get("task_id", ""))
@@ -106,7 +121,7 @@ async def result(request: web.Request) -> web.Response:
         return web.json_response({"error": "foreign task"}, status=403)
     index = data.get("index")
     if index is not None:
-        parts = await store.save_part(task_id, int(index), int(data.get("total") or 0), str(data.get("output") or ""))
+        parts = await store.save_part(task_id, _to_int(index, -1), _to_int(data.get("total")), str(data.get("output") or ""))
         return web.json_response({"ok": True, "complete": bool(parts)})
     await store.save_result(task_id, data.get("output"), data.get("error") or None)
     return web.json_response({"ok": True})
@@ -128,8 +143,8 @@ async def build(request: web.Request) -> web.Response:
 
 
 async def agents(request: web.Request) -> web.Response:
-    limit = min(int(request.query.get("limit", 50)), 200)
-    offset = max(int(request.query.get("offset", 0)), 0)
+    limit = _qint(request, "limit", 50, 1, 200)
+    offset = _qint(request, "offset", 0, 0, 1 << 30)
     rows = await store.list_agents(limit, offset)
     return web.json_response({"agents": [dict(r) for r in rows], "total": await store.count_agents()})
 
