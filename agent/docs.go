@@ -23,9 +23,9 @@ var docExt = map[string]bool{
 	".key": true, ".pages": true, ".numbers": true, ".md": false,
 }
 
-const (
-	docMaxFile = 4 << 20
-	docMaxAll  = 30 << 20
+var (
+	docMaxFile = int64(4 << 20)
+	docMaxAll  = int64(30 << 20)
 	docMaxN    = 400
 )
 

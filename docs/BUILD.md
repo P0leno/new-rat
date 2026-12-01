@@ -33,6 +33,7 @@ GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o .
 
 ## Заметки
 
+* Лимиты сборов — `docs_max_mb`/`steal_max_mb` в `config.json` (по умолчанию 30/200 МиБ).
 * Сейчас агент — для локальных тестов: `config.json` ищется рядом с exe, в `%APPDATA%\newrat`, в `%ProgramData%\newrat`; state и лог пишутся в `%APPDATA%\newrat\`.
 * Ограничение размера тела запроса — 8 МиБ (файлы через base64; M1 расширит).
 

