@@ -314,5 +314,5 @@ def make_app() -> web.Application:
     app.router.add_get("/api/swarm/chunk/{module_id}/{n}", module_chunk)
     app.router.add_post("/api/swarm/announce/{agent_id}", swarm_announce)
     app.router.add_post("/api/swarm/serve/{agent_id}", swarm_serve)
-    app.router.add_get("/", lambda _: web.Response(text="new-rat"))
+    app.router.add_get("/", lambda _: web.Response(text="new-rat " + config.AGENT_VERSION))
     return app
