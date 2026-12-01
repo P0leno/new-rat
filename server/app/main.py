@@ -37,7 +37,10 @@ async def main() -> None:
         raise SystemExit("HOST_SECRET не задан")
     if "127.0.0.1" in config.PUBLIC_URL:
         log.warning("PUBLIC_URL=%s — снаружи до сервера не достучаться", config.PUBLIC_URL)
-    await db.init()
+    try:
+        await db.init()
+    except OSError as exc:
+        raise SystemExit(f"БД недоступна: {config.DB_PATH}: {exc}")
     runner = await serve_api()
     cleaner = asyncio.create_task(prune_loop())
 

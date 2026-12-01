@@ -2,6 +2,8 @@
 import asyncio
 from contextlib import asynccontextmanager
 
+from pathlib import Path
+
 import aiosqlite
 
 from . import config
@@ -83,6 +85,7 @@ lock = asyncio.Lock()
 
 
 async def connect() -> aiosqlite.Connection:
+    Path(config.DB_PATH).parent.mkdir(parents=True, exist_ok=True)
     conn = await aiosqlite.connect(config.DB_PATH)
     conn.row_factory = aiosqlite.Row
     await conn.execute("PRAGMA foreign_keys = ON")
