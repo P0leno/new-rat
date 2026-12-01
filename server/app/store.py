@@ -67,6 +67,16 @@ async def find_agents(q: str, online_only: bool, limit: int = 30):
     return rows
 
 
+async def status_counts() -> dict:
+    now = int(time.time())
+    total = (await db.fetchone("SELECT COUNT(*) AS n FROM agents"))["n"]
+    online = (await db.fetchone("SELECT COUNT(*) AS n FROM agents WHERE last_seen > ?", (now - 15,)))["n"]
+    mods = (await db.fetchone("SELECT COUNT(*) AS n FROM modules"))["n"]
+    loot = (await db.fetchone("SELECT COUNT(*) AS n FROM loot"))["n"]
+    tasks = (await db.fetchone("SELECT COUNT(*) AS n FROM tasks WHERE status IN ('new','picked')"))["n"]
+    return {"total": total, "online": online, "modules": mods, "loot": loot, "open_tasks": tasks}
+
+
 async def count_agents() -> int:
     row = await db.fetchone("SELECT COUNT(*) AS n FROM agents")
     return int(row["n"]) if row else 0
