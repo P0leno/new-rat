@@ -204,6 +204,13 @@ async def main():
         status, body = await call(s, "GET", "/api/agent/latest", raw=True)
         assert status in (200, 404), status
 
+        # конкурентность: 20 параллельных регистраций и задач не теряются
+        async def reg(i):
+            return (await call(s, "POST", "/api/register", json={"id": f"c{i:02d}"}))[0]
+        assert all(x == 200 for x in await asyncio.gather(*[reg(i) for i in range(20)]))
+        status, body = await call(s, "GET", "/api/agents?limit=200")
+        assert sum(f'"c{i:02d}"' in body for i in range(20)) == 20
+
         # события: запись и чтение
         await store.add_event("test01", "pwd")
         assert (await store.events("test01"))[0]["cmd"] == "pwd"
