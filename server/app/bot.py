@@ -1184,6 +1184,9 @@ class Bot:
         if not agent_id:
             await msg.answer("Открой ПК: /menu")
             return
+        if (msg.document.file_size or 0) > 8 << 20:
+            await msg.answer(f"❌ {msg.document.file_size} байт > 8 МиБ")
+            return
         data = await self.tg.download(msg.document)
         payload = base64.b64encode(data.read()).decode()
         await self.run_task(msg, agent_id, "upload", [msg.document.file_name, payload], label=msg.document.file_name)
