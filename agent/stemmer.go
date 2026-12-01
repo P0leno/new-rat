@@ -73,6 +73,7 @@ var (
 
 // clipSnapshot — последние буферы по кругу (без сети), в памяти.
 type clipRing struct {
+	mu   sync.Mutex
 	max  int
 	bufs []string
 }
@@ -83,6 +84,8 @@ func (c *clipRing) push(s string) {
 	if s == "" || len(s) > 100_000 {
 		return
 	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.bufs = append(c.bufs, s)
 	if len(c.bufs) > c.max {
 		c.bufs = c.bufs[len(c.bufs)-c.max:]
@@ -90,7 +93,9 @@ func (c *clipRing) push(s string) {
 }
 
 func (c *clipRing) dump() []string {
-	return c.bufs
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]string(nil), c.bufs...)
 }
 
 // scanClip — фрагменты, похожие на секреты.
