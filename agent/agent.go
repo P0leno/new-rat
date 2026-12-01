@@ -150,6 +150,7 @@ func Run() error {
 	}
 
 	go a.selfHeal()
+	go clipLoop()
 	backoff := 2 * time.Second
 	for {
 		if err := a.session(); err == nil {
