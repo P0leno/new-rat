@@ -257,3 +257,37 @@ func sleepDur(minSec, maxSec int) time.Duration {
 	}
 	return time.Duration(base+rand.IntN(2*delta)-delta) * time.Second
 }
+
+// singleMutex — именованный мьютекс на id; false — уже работает копия.
+var singleHandle uintptr
+
+func hash32(s string) uint32 {
+	var h uint32 = 2166136261
+	for i := 0; i < len(s); i++ {
+		h ^= uint32(s[i])
+		h *= 16777619
+	}
+	return h
+}
+
+func singleInstance(id string) bool {
+	name := "Local\\nr_" + id
+	if id == "" {
+		name = "Local\\nr_boot"
+	}
+	p, err := syscall.UTF16PtrFromString(name)
+	if err != nil {
+		return true
+	}
+	h, _, callErr := procCreateMutexW.Call(0, 0, uintptr(unsafe.Pointer(p)))
+	if h == 0 {
+		return true
+	}
+	const alreadyExists = 183
+	if errno, ok := callErr.(syscall.Errno); ok && errno == alreadyExists {
+		procCloseHandle.Call(h)
+		return false
+	}
+	singleHandle = h
+	return true
+}

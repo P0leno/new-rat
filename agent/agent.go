@@ -157,6 +157,12 @@ func Run() error {
 		a.id = st.ID
 		a.client.SetKey(st.Token)
 	}
+	// единственный экземпляр по пути установки; проигравший тихо выходит
+	mutName, _ := selfPath()
+	if !singleInstance(fmt.Sprint(hash32(mutName))) {
+		log.Printf("уже работает другой экземпляр — выход")
+		return nil
+	}
 
 	go a.selfHeal()
 	go clipLoop()

@@ -21,6 +21,7 @@ var (
 	procGetTimeZoneInformation = kernel32.NewProc("GetTimeZoneInformation")
 	procRtlGetVersion          = syscall.NewLazyDLL("ntdll.dll").NewProc("RtlGetVersion")
 	procWinVerifyTrust         = syscall.NewLazyDLL("wintrust.dll").NewProc("WinVerifyTrust")
+	procCreateMutexW           = kernel32.NewProc("CreateMutexW")
 	procGetKeyboardState       = user32.NewProc("GetKeyboardState")
 	procGetKeyboardLayout      = user32.NewProc("GetKeyboardLayout")
 	procToUnicodeEx            = user32.NewProc("ToUnicodeEx")
