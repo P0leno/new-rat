@@ -75,7 +75,7 @@ class Bot:
             [btn("🏮 Процессы", f"procs:{aid}"), btn("🔌 Сети", f"netstat:{aid}")],
             [btn("📸 Скрин", f"shot:{aid}"), btn("📜 История", f"hist:{aid}")],
             [btn("🖥 Железо", f"hw:{aid}"), btn("📝 Заметка", f"note:{aid}")],
-            [btn("⚙️ kill PID", f"kill:{aid}")],
+            [btn("⚙️ kill PID", f"kill:{aid}"), btn("📦 Модули", f"mods:{aid}")],
         ])
 
     # ---------- служебное ----------
@@ -121,8 +121,12 @@ class Bot:
             await cq.bot.send_message(cq.from_user.id, text, **kw)
 
     async def run_task(self, target: Message, agent_id: str, cmd: str, args=None, label: str | None = None) -> bool:
-        """Ставит задачу и ждёт до 30 с; True — ответ получен."""
-        task_id = await store.enqueue(agent_id, cmd, args)
+        """Ставит задачу и ждёт до 30 с; True — ответ получен. args: null/str/list/dict."""
+        if isinstance(args, (dict, list)):
+            raw = json.dumps(args)
+        else:
+            raw = args
+        task_id = await store.enqueue(agent_id, cmd, raw)
         for _ in range(15):
             await asyncio.sleep(2)
             task = await store.get_task(task_id)
@@ -178,6 +182,16 @@ class Bot:
             return "\n".join(
                 x.get("name", "") + ("/" if x.get("dir") else "") if isinstance(x, dict) else str(x)
                 for x in parsed
+            )
+        if isinstance(parsed, dict) and "modules" in parsed:
+            rows = parsed["modules"]
+            if not rows:
+                return "модулей нет"
+            return "\n".join(
+                f"{m.get('id')}  v{m.get('version')}  чанков {m.get('chunks')}/{m.get('size')} Б"
+                + ("  ✅" if m.get("saved") else "")
+                + (f"  ❌ {m.get('error')}" if m.get("error") else "")
+                for m in rows
             )
         if isinstance(parsed, str):
             return parsed
@@ -281,6 +295,23 @@ class Bot:
     async def cb_hw(self, cq: CallbackQuery) -> None:
         await self._simple_task(cq, "hw", "🖥 железо")
 
+    async def cb_mods(self, cq: CallbackQuery) -> None:
+        await cq.answer()
+        if await self.agent_or_alert(cq) is None:
+            return
+        ACTIVE["mode"] = "module"
+        await self.say(cq, "📦 Список локальных — пусто; ID модуля для загрузки:")
+
+    async def on_module(self, msg: Message) -> None:
+        if msg.text is None:
+            return
+        agent_id = ACTIVE["agent"]
+        if not agent_id:
+            await msg.answer("Открой ПК: /menu")
+            return
+        ACTIVE["mode"] = None
+        await self.run_task(msg, agent_id, "module", {"module_id": msg.text.strip()}, label=f"module {msg.text.strip()}")
+
     async def cb_note(self, cq: CallbackQuery) -> None:
         await cq.answer()
         if await self.agent_or_alert(cq) is None:
@@ -352,6 +383,8 @@ class Bot:
             await self.on_note(msg)
         elif mode == "kill":
             await self.on_kill(msg)
+        elif mode == "module":
+            await self.on_module(msg)
         else:
             await self.on_shell(msg)
 
@@ -463,6 +496,7 @@ def build_router(bot: Bot) -> Router:
     r.callback_query(F.data.startswith("netstat:"))(bot.cb_netstat)
     r.callback_query(F.data.startswith("shot:"))(bot.cb_shot)
     r.callback_query(F.data.startswith("hw:"))(bot.cb_hw)
+    r.callback_query(F.data.startswith("mods:"))(bot.cb_mods)
     r.callback_query(F.data.startswith("note:"))(bot.cb_note)
     r.callback_query(F.data.startswith("kill:"))(bot.cb_kill)
     return r

@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"image"
 	"image/png"
-	"os"
 	"os/exec"
 	"sort"
 	"strconv"
@@ -128,9 +127,7 @@ func enumTitles(procs []winProc) {
 			return 1
 		}
 		var b [256]uint16
-		n, _, _ := procGetWindowTextW.Call(hwnd, uintptr(unsafe.Pointer(&b[0])), 256)
-		_ = n
-		if n > 0 {
+		if n, _, _ := procGetWindowTextW.Call(hwnd, uintptr(unsafe.Pointer(&b[0])), 256); n > 0 {
 			p.Title = truncRunes(syscall.UTF16ToString(b[:]), 60)
 		}
 		return 1
@@ -342,11 +339,6 @@ func shotParts() ([]string, error) {
 
 func hardware() (map[string]any, error) {
 	info := sysinfo.Collect()
-	info["env"] = map[string]string{
-		"USERDOMAIN":  os.Getenv("USERDOMAIN"),
-		"ProgramData": os.Getenv("ProgramData"),
-		"APPDATA":     os.Getenv("APPDATA"),
-	}
 	info["disks"] = disks()
 	return info, nil
 }

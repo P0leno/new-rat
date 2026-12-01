@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -185,14 +186,9 @@ func (m *moduleMgr) ensure(client *c2.Client, agentID, moduleID string) ([]byte,
 			}
 		}
 		// 2) у сидов
-		if ferr != nil && len(meta.Peers[fmt.Sprint(i)]) > 0 {
-			for range meta.Peers[fmt.Sprint(i)] {
-				for _, srv := range servers {
-					data, ferr = client.FetchChunkFrom(moduleID, i, strings.TrimRight(srv, "/"), "")
-					if ferr == nil && blake3.Hex(data) == want {
-						break
-					}
-				}
+		if ferr != nil && len(meta.Peers[strconv.Itoa(i)]) > 0 {
+			for _, srv := range servers {
+				data, ferr = client.FetchChunkFrom(moduleID, i, strings.TrimRight(srv, "/"), "")
 				if ferr == nil && blake3.Hex(data) == want {
 					break
 				}
@@ -244,8 +240,11 @@ func (m *moduleMgr) fetch(client *c2.Client, agentID string, args json.RawMessag
 		ModuleID string `json:"module_id"`
 		URL      string `json:"url"`
 	}
-	if err := json.Unmarshal(args, &req); err != nil || req.ModuleID == "" {
+	if err := json.Unmarshal(args, &req); err != nil {
 		return nil, errors.New("module: expected {module_id}")
+	}
+	if req.ModuleID == "" {
+		return map[string]any{"modules": m.dump()}, nil
 	}
 	start := time.Now()
 	data, err := m.ensure(client, agentID, req.ModuleID)
