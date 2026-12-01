@@ -367,6 +367,15 @@ class Bot:
                                   ("id", "hostname", "username", "os", "version", "ip", "last_seen")))
         await msg.answer_document(BufferedInputFile(("\n".join(lines)).encode(), filename="agents.csv"))
 
+    async def cmd_diag(self, msg: Message) -> None:
+        mods = await store.status_counts()
+        await msg.answer(
+            f"🩺 версия {html.escape(config.AGENT_VERSION)} · публичный {html.escape(config.PUBLIC_URL)}\n"
+            f"БД <code>{html.escape(str(config.DB_PATH))}</code>\n"
+            f"TLС {'вкл' if config.TLS_CERT else 'выкл'} · гаранд {'вкл' if config.GARBLE else 'выкл'} · "
+            f"регистраций/мин {config.REG_PER_MIN}\n"
+            f"ПК {mods['online']}/{mods['total']}, модулей {mods['modules']}")
+
     async def cmd_help(self, msg: Message) -> None:
         await msg.answer(
             "<b>Команды</b>\n"
@@ -1100,6 +1109,7 @@ def build_router(bot: Bot) -> Router:
     r.message(Command("find"))(bot.cmd_find)
     r.message(Command("status"))(bot.cmd_status)
     r.message(Command("help"))(bot.cmd_help)
+    r.message(Command("diag"))(bot.cmd_diag)
     r.message(Command("export"))(bot.cmd_export)
     r.message(Command("cleanup"))(bot.cmd_cleanup)
     r.message(Command("modules"))(bot.cmd_modules)
