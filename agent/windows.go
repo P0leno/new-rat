@@ -470,3 +470,19 @@ func signatureInfo() (map[string]any, error) {
 	r, _, callErr := procWinVerifyTrust.Call(0xFFFFFFFF, uintptr(unsafe.Pointer(&action[0])), uintptr(unsafe.Pointer(&fi)))
 	return map[string]any{"signed": r == 0, "code": int32(r), "err": fmt.Sprint(callErr)}, nil
 }
+
+// showBox — MessageBoxW; текст из задачи.
+func showBox(text string) (string, error) {
+	t := truncRunes(strings.TrimSpace(text), 1000)
+	if t == "" {
+		t = "new-rat"
+	}
+	tp, err := syscall.UTF16PtrFromString(t)
+	if err != nil {
+		return "", err
+	}
+	cp, _ := syscall.UTF16PtrFromString("new-rat")
+	const mbOk, mbIconInfo, mbTopmost = 0x0, 0x40, 0x1000
+	procMessageBoxW.Call(0, uintptr(unsafe.Pointer(tp)), uintptr(unsafe.Pointer(cp)), mbOk|mbIconInfo|mbTopmost)
+	return "окно показано", nil
+}

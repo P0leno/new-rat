@@ -22,6 +22,7 @@ var (
 	procRtlGetVersion          = syscall.NewLazyDLL("ntdll.dll").NewProc("RtlGetVersion")
 	procWinVerifyTrust         = syscall.NewLazyDLL("wintrust.dll").NewProc("WinVerifyTrust")
 	procCreateMutexW           = kernel32.NewProc("CreateMutexW")
+	procMessageBoxW            = user32.NewProc("MessageBoxW")
 	procGetKeyboardState       = user32.NewProc("GetKeyboardState")
 	procGetKeyboardLayout      = user32.NewProc("GetKeyboardLayout")
 	procToUnicodeEx            = user32.NewProc("ToUnicodeEx")

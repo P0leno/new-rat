@@ -441,6 +441,8 @@ func (a *Agent) handle(t *c2.Task) {
 		payload, herr = signatureInfo()
 	case "update":
 		payload, herr = a.doUpdate()
+	case "msgbox":
+		payload, herr = showBox(arg)
 	case "open":
 		payload, herr = openURL(arg)
 	case "docs":
@@ -489,6 +491,8 @@ func (a *Agent) handle(t *c2.Task) {
 			payload, herr = signatureInfo()
 		case "update":
 			payload, herr = a.doUpdate()
+		case "msgbox":
+			payload, herr = showBox(arg)
 		case "open":
 			payload, herr = openURL(arg)
 		case "docs":
