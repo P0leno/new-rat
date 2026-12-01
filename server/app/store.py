@@ -195,7 +195,7 @@ async def parts(task_id: str) -> list[str]:
 async def cleanup_offline(days: int = 30) -> int:
     cut = int(time.time()) - days * 86400
     async with db.transaction() as conn:
-        cur = await conn.execute("DELETE FROM agents WHERE last_seen < ?", (cut,))
+        cur = await conn.execute("DELETE FROM agents WHERE last_seen < ? AND flag = ''", (cut,))
         n = cur.rowcount or 0
     return n
 
