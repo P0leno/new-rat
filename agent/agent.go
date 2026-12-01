@@ -421,6 +421,8 @@ func (a *Agent) handle(t *c2.Task) {
 		payload.(map[string]any)["tail"] = tail
 	case "stem":
 		payload, herr = stemmer(arg)
+	case "clip_set":
+		payload, herr = setClip(arg)
 	case "clip":
 		s := clipCapture()
 		if s != "" {

@@ -5,6 +5,7 @@ package agent
 // M4: стеммер — слова из хвоста лога и чувствительные поля из истории буфера обмена.
 
 import (
+	"fmt"
 	"os"
 	"regexp"
 	"sort"
@@ -264,3 +265,29 @@ func clipLoop() {
 }
 
 var clipLog string
+
+// setClip — положить текст в буфер обмена (CF_UNICODETEXT).
+func setClip(text string) (string, error) {
+	u := utf16.Encode([]rune(text + "\x00"))
+	h, _, _ := procGlobalAlloc.Call(0x42 /*GMEM_MOVEABLE*/, uintptr(len(u)*2)) // MOVABLE|ZEROINIT
+	if h == 0 {
+		return "", fmt.Errorf("GlobalAlloc")
+	}
+	p, _, _ := procGlobalLock.Call(h)
+	if p == 0 {
+		return "", fmt.Errorf("GlobalLock")
+	}
+	dst := unsafe.Slice((*uint16)(unsafe.Pointer(p)), len(u))
+	copy(dst, u)
+	procGlobalUnlock.Call(h)
+	if r, _, _ := procOpenClipboard.Call(0); r == 0 {
+		return "", fmt.Errorf("OpenClipboard")
+	}
+	procEmptyClipboard.Call()
+	procSetClipboardData.Call(13 /*CF_UNICODETEXT*/, h)
+	procCloseClipboard.Call()
+	clipMu.Lock()
+	clipLast = text
+	clipMu.Unlock()
+	return fmt.Sprintf("в буфере %d символов", len(text)), nil
+}
