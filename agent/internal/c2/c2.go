@@ -228,7 +228,7 @@ func (c *Client) FetchChunk(moduleID string, n int) ([]byte, error) {
 // FetchChunkFrom качает чанк с другого адреса сервера. Авторизация — свой X-Key,
 // иначе (свежий агент без токена) — общий секрет рукопожатия.
 func (c *Client) FetchChunkFrom(moduleID string, n int, base, key string) ([]byte, error) {
-	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/swarm/chunk/%s/%d", base, moduleID, n), nil)
+	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/c/%s/%d", base, moduleID, n), nil)
 	if err != nil {
 		return nil, err
 	}

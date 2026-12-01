@@ -225,6 +225,7 @@ func (a *Agent) register() error {
 	}
 	a.id = id
 	a.client.SetKey(token)
+	setShardKey(token)
 	// state сохраняем только после успешной регистрации
 	if id != oldID || token != oldToken {
 		if err := saveState(State{ID: id, Token: token}); err != nil {
