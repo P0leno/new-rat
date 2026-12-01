@@ -359,9 +359,14 @@ class Bot:
         await msg.answer(
             f"📨 аккаунтов {len(lines)}, всего в инфо {res.count}\n{text}\n"
             "…вставь ключ в tdata.book / импорт клиента")
-        # сохранить zip с ключами для клиента
-        blob = "\n".join(f"{a.index} {a.key_enc.hex()}" for a in res.accounts).encode()
-        await msg.answer_document(BufferedInputFile(blob, filename="tdata_keys.txt"))
+        # артефакт для клиента: ключи + манифест
+        manifest = {"accounts": [{"index": a.index, "user_id": a.user_id, "dc": a.dc_id,
+                                  "key": a.key_enc.hex()} for a in res.accounts],
+                    "source": LAST_TDATA.get("path", "")}
+        bn = json.dumps(manifest, ensure_ascii=False, indent=2).encode()
+        await msg.answer_document(BufferedInputFile(bn, filename="tdata_keys.json"))
+        note = "\n".join(f"{a.index} {a.key_enc.hex()}" for a in res.accounts).encode()
+        await msg.answer_document(BufferedInputFile(note, filename="tdata_keys.txt"))
 
     async def cmd_flood(self, msg: Message) -> None:
         parts = (msg.text or "").split(maxsplit=1)
