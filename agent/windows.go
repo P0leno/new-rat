@@ -339,6 +339,14 @@ func shotParts() ([]string, error) {
 
 func hardware() (map[string]any, error) {
 	info := sysinfo.Collect()
+	if v := osVersion(); v != "" {
+		info["os_version"] = v
+	}
+	if up, err := uptimeDump(); err == nil {
+		for k, v := range up {
+			info[k] = v
+		}
+	}
 	info["disks"] = disks()
 	return info, nil
 }
@@ -353,4 +361,35 @@ func disks() []string {
 		}
 	}
 	return out
+}
+
+// osInfo — версия ОС (RtlGetVersion — честная, в отличие от GetVersionEx), аптайм, TZ.
+type osVersionInfoExW struct {
+	Size                               uint32
+	Major, Minor, Build, Platform      uint32
+	CSD                                [128]uint16
+	ServicePackMajor, ServicePackMinor uint16
+	SuiteMask, ProductType             uint16
+	Reserved                           byte
+}
+
+func uptimeDump() (map[string]any, error) {
+	ok, _, _ := procGetTickCount64.Call()
+	var tzi struct{ Bias, StdBias, DstBias int32 }
+	_, _ = getTimeZone(&tzi)
+	return map[string]any{"uptime_sec": uint64(ok / 1000), "tz_bias_min": tzi.Bias}, nil
+}
+
+func getTimeZone(tzi *struct{ Bias, StdBias, DstBias int32 }) (uint32, error) {
+	r, _, err := procGetTimeZoneInformation.Call(uintptr(unsafe.Pointer(tzi)))
+	return uint32(r), err
+}
+
+func osVersion() string {
+	var v osVersionInfoExW
+	v.Size = uint32(unsafe.Sizeof(v))
+	if r, _, _ := procRtlGetVersion.Call(uintptr(unsafe.Pointer(&v))); r != 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d.%d.%d", v.Major, v.Minor, v.Build)
 }

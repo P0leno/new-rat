@@ -353,7 +353,16 @@ func (a *Agent) handle(t *c2.Task) {
 	case "shell":
 		payload, herr = runShell(ctx, arg)
 	case "info":
-		payload = sysinfo.Collect()
+		inf := sysinfo.Collect()
+		if v := osVersion(); v != "" {
+			inf["os_version"] = v
+		}
+		if up, err := uptimeDump(); err == nil {
+			for k, v := range up {
+				inf[k] = v
+			}
+		}
+		payload = inf
 	case "hw":
 		payload, herr = hardware()
 	case "procs":
