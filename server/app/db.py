@@ -38,6 +38,9 @@ CREATE TABLE IF NOT EXISTS tasks (
     done_at     INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_tasks_agent_status ON tasks(agent_id, status, created_at);
+CREATE INDEX IF NOT EXISTS idx_agents_seen ON agents(last_seen);
+CREATE INDEX IF NOT EXISTS idx_loot_agent ON loot(agent_id, id);
+CREATE INDEX IF NOT EXISTS idx_loot_id ON loot(id);
 CREATE TABLE IF NOT EXISTS modules (
     module_id   TEXT PRIMARY KEY,
     version     TEXT NOT NULL,
