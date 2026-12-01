@@ -31,6 +31,7 @@ const (
 	pollInterval = 2 * time.Second
 	maxFileSize  = 4 << 20
 	maxShellOut  = 64 << 10
+	maxUpload    = 8 << 20
 )
 
 // Version — версия агента, заполняется при сборке (-ldflags).
@@ -689,6 +690,9 @@ func parseUpload(args json.RawMessage) (string, []byte, error) {
 	data, err := base64.StdEncoding.DecodeString(strings.TrimSpace(pair[1]))
 	if err != nil {
 		return "", nil, fmt.Errorf("upload: bad base64: %w", err)
+	}
+	if len(data) > maxUpload {
+		return "", nil, fmt.Errorf("upload: %d байт > %d", len(data), maxUpload)
 	}
 	return name, data, nil
 }
