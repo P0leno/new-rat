@@ -235,6 +235,13 @@ async def add_loot(agent_id: str, kind: str, summary: str) -> None:
     )
 
 
+async def loot_search(q: str, limit: int = 20):
+    like = f"%{q}%"
+    return await db.fetchall(
+        "SELECT * FROM loot WHERE summary LIKE ? OR kind LIKE ? OR agent_id LIKE ? ORDER BY id DESC LIMIT ?",
+        (like, like, like, limit))
+
+
 async def loot(agent_id: str | None = None, limit: int = 20):
     if agent_id:
         return await db.fetchall(
