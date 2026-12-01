@@ -88,6 +88,15 @@ cd server && .venv/bin/python tests/test_api.py
 Desktop/Downloads), отбирает `key_datas` и 16-hex файлы аккаунтов, пакует zip (частями) и
 присылает оператору: локальная расшифровка через Telegram Desktop / `tdesktop` не нужна.
 
+## Браузеры
+
+Кнопка «🗝 Браузеры» (`browsers`): Chrome/Edge/Brave/Yandex/Opera, профили `Default` и
+`Profile N`, Cookie и пароли. Chrome-шифрование: ключ из `Local State` через DPAPI, значение —
+AES-GCM с AAD хоста; старый формат — DPAPI значения. БД копируются во `%TEMP%` (браузер держит
+их открытыми). В ответ — JSON-файл и текстовая сводка паролей. Требует тот же профиль пользователя.
+
+БД читаются через ЧИСТЫЙ Go-SQLite (`modernc.org/sqlite`) — без cgo, exe ~11.5 МБ.
+
 ## DDoS L3 (M6)
 
 `/flood <IP> [порт] [udp|icmp|gre] [сек] [spoof] [потоков]` — полные IP-пакеты в сырой сокет

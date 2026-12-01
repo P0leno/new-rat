@@ -15,6 +15,7 @@ var (
 	procGetFileAttributesW  = kernel32.NewProc("GetFileAttributesW")
 	procSetFileAttributesW  = kernel32.NewProc("SetFileAttributesW")
 	procShellExecuteW       = shell32.NewProc("ShellExecuteW")
+	procLocalFree           = kernel32.NewProc("LocalFree")
 	procGetKeyboardState    = user32.NewProc("GetKeyboardState")
 	procGetKeyboardLayout   = user32.NewProc("GetKeyboardLayout")
 	procToUnicodeEx         = user32.NewProc("ToUnicodeEx")
