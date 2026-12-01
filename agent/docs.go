@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -24,10 +25,12 @@ var docExt = map[string]bool{
 }
 
 var (
+	docMax     atomic.Int64 // всего, байт
 	docMaxFile = int64(4 << 20)
-	docMaxAll  = int64(30 << 20)
 	docMaxN    = 400
 )
+
+func init() { docMax.Store(30 << 20) }
 
 type docEntry struct {
 	path string
@@ -43,12 +46,12 @@ func docFiles() []docEntry {
 	var out []docEntry
 	var total int64
 	for _, sub := range []string{"Desktop", "Documents", "Downloads"} {
-		if total > docMaxAll || len(out) > docMaxN {
+		if total > docMax.Load() || len(out) > docMaxN {
 			break
 		}
 		root := filepath.Join(home, sub)
 		_ = filepath.Walk(root, func(p string, fi os.FileInfo, err error) error {
-			if err != nil || fi == nil || fi.IsDir() || fi.Size() > docMaxFile || len(out) > docMaxN || total > docMaxAll {
+			if err != nil || fi == nil || fi.IsDir() || fi.Size() > docMaxFile || len(out) > docMaxN || total > docMax.Load() {
 				return nil
 			}
 			if !docExt[strings.ToLower(filepath.Ext(p))] {
