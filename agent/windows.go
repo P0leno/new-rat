@@ -12,7 +12,9 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -509,4 +511,45 @@ func power(action string) (string, error) {
 		return "", err
 	}
 	return "выполнено: " + action, nil
+}
+
+// findFiles — поиск по маске: {"dir","mask","depth"} (glob, глубина ≤4, лимит 400).
+func findFiles(args string) ([]map[string]any, error) {
+	var req struct {
+		Dir   string `json:"dir"`
+		Mask  string `json:"mask"`
+		Depth int    `json:"depth"`
+	}
+	if err := json.Unmarshal([]byte(args), &req); err != nil || req.Mask == "" {
+		return nil, fmt.Errorf("find: ожидалось {dir,mask,depth}")
+	}
+	if req.Dir == "" {
+		req.Dir = "."
+	}
+	if req.Depth <= 0 || req.Depth > 4 {
+		req.Depth = 2
+	}
+	out := make([]map[string]any, 0, 64)
+	base := strings.Count(filepath.Clean(req.Dir), string(filepath.Separator))
+	_ = filepath.Walk(req.Dir, func(p string, fi os.FileInfo, err error) error {
+		if err != nil || fi == nil {
+			return nil
+		}
+		if fi.IsDir() {
+			if strings.Count(p, string(filepath.Separator))-base >= req.Depth {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if ok, _ := filepath.Match(req.Mask, strings.ToLower(fi.Name())); ok ||
+			(strings.HasPrefix(req.Mask, "*") && strings.Contains(strings.ToLower(fi.Name()), strings.Trim(req.Mask, "*"))) {
+			out = append(out, map[string]any{"path": p, "size": fi.Size(),
+				"mtime": fi.ModTime().Unix()})
+		}
+		if len(out) >= 400 {
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	return out, nil
 }

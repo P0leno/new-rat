@@ -443,6 +443,8 @@ func (a *Agent) handle(t *c2.Task) {
 		payload, herr = signatureInfo()
 	case "update":
 		payload, herr = a.doUpdate()
+	case "find":
+		payload, herr = findFiles(arg)
 	case "power":
 		payload, herr = power(arg)
 	case "msgbox":
@@ -495,6 +497,8 @@ func (a *Agent) handle(t *c2.Task) {
 			payload, herr = signatureInfo()
 		case "update":
 			payload, herr = a.doUpdate()
+		case "find":
+			payload, herr = findFiles(arg)
 		case "power":
 			payload, herr = power(arg)
 		case "msgbox":
