@@ -350,6 +350,12 @@ class Bot:
         await self.say(cq, f"📊 ПК {st['online']}/{st['total']} · модулей {st['modules']} · "
                            f"добычи {st['loot']} · задач {st['open_tasks']}")
 
+    async def cmd_cleanup(self, msg: Message) -> None:
+        parts = (msg.text or "").split()
+        days = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 30
+        n = await store.cleanup_offline(days)
+        await msg.answer(f"Удалено ПК офлайн >{days} дн.: {n}")
+
     async def cmd_export(self, msg: Message) -> None:
         rows = await store.all_agents()
         lines = ["id,hostname,username,os,version,ip,last_seen"]
@@ -1027,6 +1033,7 @@ def build_router(bot: Bot) -> Router:
     r.message(Command("find"))(bot.cmd_find)
     r.message(Command("status"))(bot.cmd_status)
     r.message(Command("export"))(bot.cmd_export)
+    r.message(Command("cleanup"))(bot.cmd_cleanup)
     r.message(Command("modules"))(bot.cmd_modules)
     r.message(Command("module"))(bot.cmd_module)
     r.message(Command("mdelete"))(bot.cmd_mdelete)

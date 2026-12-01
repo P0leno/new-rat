@@ -179,6 +179,14 @@ async def parts(task_id: str) -> list[str]:
     return [r["body"] for r in rows]
 
 
+async def cleanup_offline(days: int = 30) -> int:
+    cut = int(time.time()) - days * 86400
+    async with db.transaction() as conn:
+        cur = await conn.execute("DELETE FROM agents WHERE last_seen < ?", (cut,))
+        n = cur.rowcount or 0
+    return n
+
+
 async def add_event(agent_id: str, cmd: str) -> None:
     await db.execute("INSERT INTO events (agent_id, cmd, created_at) VALUES (?,?,?)",
                      (agent_id, cmd[:40], int(time.time())))
