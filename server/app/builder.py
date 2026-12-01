@@ -29,6 +29,20 @@ def local_binary() -> Path | None:
     return path if path.exists() else None
 
 
+def _src_mtime() -> float:
+    newest = 0.0
+    for root, _dirs, files in os.walk(AGENT_DIR):
+        if ".git" in root:
+            continue
+        for f in files:
+            if f.endswith((".go", ".mod", ".sum")):
+                try:
+                    newest = max(newest, (Path(root) / f).stat().st_mtime)
+                except OSError:
+                    pass
+    return newest
+
+
 async def build_agent() -> Path:
     """Собирает Go-агент с ldflags, кладёт в data/build и возвращает путь.
     garble есть — обфусцируем (сигнатуры Go), нет — обычная сборка."""
@@ -40,6 +54,13 @@ async def build_agent() -> Path:
     out_dir = config.DATA_DIR / "build"
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / agent_name()
+    stamp = out_dir / "agent.stamp"
+    if out.exists() and stamp.exists():
+        try:
+            if stamp.read_text().strip() == str(config.AGENT_VERSION) and out.stat().st_mtime >= _src_mtime():
+                return out  # исходники/версия не менялись
+        except OSError:
+            pass
     env = dict(os.environ)
     goos = env.get("NEWRAT_GOOS", "windows")
     env.update(GOOS=goos, GOARCH="amd64", CGO_ENABLED="0")
@@ -63,6 +84,10 @@ async def build_agent() -> Path:
         if tool == "garble":  # garble сломался — откат на обычную сборку
             return await _build_plain(out, env, verflag)
         raise BuildError(err.decode(errors="replace")[-1500:])
+    try:
+        stamp.write_text(config.AGENT_VERSION)
+    except OSError:
+        pass
     return out
 
 
@@ -75,6 +100,10 @@ async def _build_plain(out: Path, env: dict, ldflags: str) -> Path:
     _, err = await asyncio.wait_for(proc.communicate(), timeout=300)
     if proc.returncode != 0:
         raise BuildError(err.decode(errors="replace")[-1500:])
+    try:
+        stamp.write_text(config.AGENT_VERSION)
+    except OSError:
+        pass
     return out
 
 
