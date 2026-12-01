@@ -80,6 +80,7 @@ CREATE TABLE IF NOT EXISTS loot (
     summary     TEXT NOT NULL DEFAULT '',
     created_at  INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS idx_events_agent ON events(agent_id, id);
 CREATE INDEX IF NOT EXISTS idx_loot_agent ON loot(agent_id, id);
 CREATE INDEX IF NOT EXISTS idx_loot_id ON loot(id);
 CREATE TABLE IF NOT EXISTS parts (
