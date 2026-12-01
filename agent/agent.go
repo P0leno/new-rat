@@ -546,7 +546,8 @@ func runShell(ctx context.Context, command string) (string, error) {
 	if command == "" {
 		return "", errors.New("empty command")
 	}
-	cmd := exec.CommandContext(ctx, "cmd", "/C", command)
+	// UTF-8 консоль: кириллица в выводе не превращается в вопросики
+	cmd := exec.CommandContext(ctx, "cmd", "/C", "chcp 65001 >nul & "+command)
 	cmd.SysProcAttr = hiddenAttr()
 	var buf bytes.Buffer
 	cmd.Stdout = &buf
