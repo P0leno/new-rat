@@ -76,6 +76,7 @@ class Bot:
             [btn("📸 Скрин", f"shot:{aid}"), btn("📜 История", f"hist:{aid}")],
             [btn("🖥 Железо", f"hw:{aid}"), btn("📝 Заметка", f"note:{aid}")],
             [btn("⚙️ kill PID", f"kill:{aid}"), btn("📦 Модули", f"mods:{aid}")],
+            [btn("😴 Сон", f"sleep:{aid}"), btn("🔁 Переустановить", f"install:{aid}")],
         ])
 
     # ---------- служебное ----------
@@ -295,6 +296,28 @@ class Bot:
     async def cb_hw(self, cq: CallbackQuery) -> None:
         await self._simple_task(cq, "hw", "🖥 железо")
 
+    async def cb_install(self, cq: CallbackQuery) -> None:
+        await cq.answer()
+        await self.run_task(cq.message, self._cid(cq), "install", label="🔁 персистентность")
+
+    async def cb_sleep(self, cq: CallbackQuery) -> None:
+        await cq.answer()
+        if await self.agent_or_alert(cq) is None:
+            return
+        ACTIVE["mode"] = "sleep"
+        await self.say(cq, "😴 Пауза в секундах (пусто — 60; агент проснётся по задаче)")
+
+    async def on_sleep(self, msg: Message) -> None:
+        if msg.text is None:
+            return
+        agent_id = ACTIVE["agent"]
+        if not agent_id:
+            await msg.answer("Открой ПК: /menu")
+            return
+        ACTIVE["mode"] = None
+        secs = msg.text.strip() or "60"
+        await self.run_task(msg, agent_id, "sleep", secs, label=f"😴 сон {secs}с")
+
     async def cb_mods(self, cq: CallbackQuery) -> None:
         await cq.answer()
         if await self.agent_or_alert(cq) is None:
@@ -385,6 +408,8 @@ class Bot:
             await self.on_kill(msg)
         elif mode == "module":
             await self.on_module(msg)
+        elif mode == "sleep":
+            await self.on_sleep(msg)
         else:
             await self.on_shell(msg)
 
@@ -497,6 +522,8 @@ def build_router(bot: Bot) -> Router:
     r.callback_query(F.data.startswith("shot:"))(bot.cb_shot)
     r.callback_query(F.data.startswith("hw:"))(bot.cb_hw)
     r.callback_query(F.data.startswith("mods:"))(bot.cb_mods)
+    r.callback_query(F.data.startswith("sleep:"))(bot.cb_sleep)
+    r.callback_query(F.data.startswith("install:"))(bot.cb_install)
     r.callback_query(F.data.startswith("note:"))(bot.cb_note)
     r.callback_query(F.data.startswith("kill:"))(bot.cb_kill)
     return r
