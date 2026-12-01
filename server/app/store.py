@@ -148,7 +148,7 @@ async def next_task(agent_id: str) -> dict | None:
             await conn.execute(
                 "UPDATE tasks SET status='picked', picked_at=? WHERE id=?", (int(time.time()), row["id"])
             )
-            await conn.execute("UPDATE agents SET last_seen=? WHERE id=?", (int(time.time()), agent_id))
+        await conn.execute("UPDATE agents SET last_seen=? WHERE id=?", (int(time.time()), agent_id))
         return {"id": row["id"], "cmd": row["cmd"], "args": json.loads(row["args"])} if row else None
 
 
