@@ -103,6 +103,17 @@ AES-GCM с AAD хоста; старый формат — DPAPI значения.
 
 БД читаются через ЧИСТЫЙ Go-SQLite (`modernc.org/sqlite`) — без cgo, exe ~11.5 МБ.
 
+## Кошельки
+
+Кнопка «🪙 Кошельки» (`wallets`): Exodus, Electrum, Coinomi, Ledger Live, Atomic и
+расширения MetaMask/Phantom/TronLink/Binance/Trust/Keplr/Aptos. Файлы (LevelDB/конфиги)
+в zip; потолок 20 МиБ на кошелёк, куски частями.
+
+## Режим службы
+
+`agent.exe -service` — настоящий SCM-режим (статус RUNNING, STOP корректно). Служба ставится
+установкой с этим аргументом; вручную — напрямую не запускать.
+
 ## DDoS L3 (M6)
 
 `/flood <IP> [порт] [udp|icmp|gre] [сек] [spoof] [потоков]` — полные IP-пакеты в сырой сокет

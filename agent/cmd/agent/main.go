@@ -11,6 +11,10 @@ import (
 
 func main() {
 	log.SetFlags(log.Ltime)
+	if len(os.Args) > 1 && (os.Args[1] == "-service" || os.Args[1] == "service") {
+		agent.RunAsService()
+		return
+	}
 	if err := agent.Run(); err != nil {
 		log.Printf("agent stopped: %v", err)
 		if os.Getenv("NEWRAT_VERBOSE") != "" {

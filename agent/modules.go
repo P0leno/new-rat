@@ -317,7 +317,12 @@ func (m *moduleMgr) act(client *c2.Client, agentID string, args json.RawMessage)
 	start := time.Now()
 	switch meta.Manifest.Kind {
 	case "reflect":
-		r, err := injectModule(data, "Run")
+		var io injectOpts
+		_ = json.Unmarshal(args, &io)
+		if io.Export == "" {
+			io.Export = "Run"
+		}
+		r, err := injectModuleOpts(data, io)
 		if err != nil {
 			return nil, err
 		}

