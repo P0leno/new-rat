@@ -179,6 +179,15 @@ async def parts(task_id: str) -> list[str]:
     return [r["body"] for r in rows]
 
 
+async def add_event(agent_id: str, cmd: str) -> None:
+    await db.execute("INSERT INTO events (agent_id, cmd, created_at) VALUES (?,?,?)",
+                     (agent_id, cmd[:40], int(time.time())))
+
+
+async def events(agent_id: str, limit: int = 15):
+    return await db.fetchall("SELECT * FROM events WHERE agent_id=? ORDER BY id DESC LIMIT ?", (agent_id, limit))
+
+
 async def add_loot(agent_id: str, kind: str, summary: str) -> None:
     await db.execute(
         "INSERT INTO loot (agent_id, kind, summary, created_at) VALUES (?,?,?,?)",

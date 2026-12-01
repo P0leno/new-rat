@@ -204,6 +204,10 @@ async def main():
         status, body = await call(s, "GET", "/api/agent/latest", raw=True)
         assert status in (200, 404), status
 
+        # события: запись и чтение
+        await store.add_event("test01", "pwd")
+        assert (await store.events("test01"))[0]["cmd"] == "pwd"
+
         # лут: запись и чтение
         await store.add_loot("test01", "браузеры", "logins=3")
         rows = await store.loot("test01")
