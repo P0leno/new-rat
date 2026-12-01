@@ -163,6 +163,12 @@ async def agents(request: web.Request) -> web.Response:
     limit = _qint(request, "limit", 50, 1, 200)
     offset = _qint(request, "offset", 0, 0, 1 << 30)
     rows = await store.list_agents(limit, offset)
+    if request.query.get("online"):
+        import time
+        now = int(time.time())
+        rows = [r for r in rows if now - r["last_seen"] < 15]
+    if request.query.get("flag"):
+        rows = [r for r in rows if r["flag"]]
     return web.json_response({"agents": [dict(r) for r in rows], "total": await store.count_agents()})
 
 

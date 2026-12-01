@@ -77,7 +77,7 @@ class Bot:
         ])
 
     def agents_kb(self, rows, page: int, total: int) -> InlineKeyboardMarkup:
-        kb = [[btn(f"{mark(r['last_seen'])} {short(r['hostname'])} · {short(r['username'], 18)} · {r['id']}", f"pc:{r['id']}")]
+        kb = [[btn(f"{mark(r['last_seen'])}{'⭐' if r['flag'] else ''} {short(r['hostname'])} · {short(r['username'], 18)} · {r['id']}", f"pc:{r['id']}")]
               for r in rows]
         nav = []
         if page > 0:
