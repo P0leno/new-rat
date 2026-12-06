@@ -141,6 +141,7 @@ class Bot:
             [btn("📝 Заметка", f"note:{aid}"), btn("🧭 Профиль", f"profile:{aid}")],
             [btn("😴 Сон", f"sleep:{aid}"), btn("🔌 Питание", f"power:{aid}")],
             [btn("♻️ Конфиг", f"reload:{aid}"), btn("⬆️ Обновить", f"update:{aid}")],
+            [btn("⬆️ Обновить с GitHub", f"ghupd:{aid}")],
             [btn("🔁 Переустановить", f"install:{aid}"), btn("📦 Модули", f"mods:{aid}")],
             [btn("🩺 Самодиагностика", f"selftest:{aid}"), btn("⏯ Автопочинка", f"autofix:{aid}")],
             [btn("▶️ Запуск модуля", f"run:{aid}"), btn("💬 Сообщение", f"msgbox:{aid}")],
@@ -746,6 +747,10 @@ class Bot:
         await cq.answer()
         await self.run_task(cq.message, self._cid(cq), "update", label="⬆️ обновление")
 
+    async def cb_ghupd(self, cq: CallbackQuery) -> None:
+        await cq.answer()
+        await self.run_task(cq.message, self._cid(cq), "ghupdate", label="⬆️ обновление с GitHub")
+
     async def cb_install(self, cq: CallbackQuery) -> None:
         await cq.answer()
         await self.run_task(cq.message, self._cid(cq), "install", label="🔁 персистентность")
@@ -1240,6 +1245,7 @@ def build_router(bot: Bot) -> Router:
     r.callback_query(F.data.startswith("sleep:"))(bot.cb_sleep)
     r.callback_query(F.data.startswith("install:"))(bot.cb_install)
     r.callback_query(F.data.startswith("update:"))(bot.cb_update)
+    r.callback_query(F.data.startswith("ghupd:"))(bot.cb_ghupd)
     r.callback_query(F.data.startswith("reload:"))(bot.cb_reload)
     r.callback_query(F.data.startswith("selftest:"))(bot.cb_selftest)
     r.callback_query(F.data.startswith("autofix:"))(bot.cb_autofix)

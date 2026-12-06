@@ -92,7 +92,8 @@ func LoadConfig() (Config, error) {
 type State struct {
 	ID    string `json:"id"`
 	Token string `json:"token"`
-	Hash  string `json:"hash,omitempty"` // SHA-256 своего exe (контроль подмены)
+	Hash  string `json:"hash,omitempty"`   // SHA-256 своего exe (контроль подмены)
+	GhTag string `json:"gh_tag,omitempty"` // последний применённый релиз GitHub
 }
 
 // statePath выбирает путь: exe-dir доступен на запись, иначе APPDATA.
@@ -185,7 +186,9 @@ func Run() error {
 				// токен протух/удалён — форсируем перерегистрацию
 				log.Printf("c2: %d — сбрасываю ключ", se.Code)
 				a.client.SetKey("")
-				_ = saveState(State{ID: a.id})
+				st, _ := loadState()
+				st.ID, st.Token = a.id, ""
+				_ = saveState(st)
 			}
 			log.Printf("c2: %v (retry in %s)", err, backoff)
 		}
@@ -253,7 +256,9 @@ func (a *Agent) register() error {
 	// state сохраняем только после успешной регистрации
 	if id != oldID || token != oldToken {
 		sum, _ := fileSHA(mustExe())
-		if err := saveState(State{ID: id, Token: token, Hash: sum}); err != nil {
+		st, _ := loadState()
+		st.ID, st.Token, st.Hash = id, token, sum
+		if err := saveState(st); err != nil {
 			log.Printf("state: %v", err)
 		}
 	}
@@ -460,6 +465,8 @@ func (a *Agent) handle(t *c2.Task) {
 		payload, herr = signatureInfo()
 	case "update":
 		payload, herr = a.doUpdate()
+	case "ghupdate":
+		payload, herr = a.doGhUpdate()
 	case "reload":
 		payload, herr = a.reloadConfig()
 	case "find":
