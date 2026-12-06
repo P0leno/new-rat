@@ -1,0 +1,149 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths:
+      - "agent/**"
+      - ".github/**"
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Опубликовать nightly-релиз по итогам сборки"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: agent
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: agent/go.mod
+          cache-dependency-path: agent/go.sum
+
+      # cgo нужен для -buildmode=c-shared; если mingw в образе нет — ставим.
+      - name: toolchain для cgo
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Get-Command gcc -ErrorAction SilentlyContinue)) {
+            choco install mingw -y --no-progress
+            $env:PATH = "$env:ProgramData\mingw64\bin;$env:PATH"
+          }
+          $gcc = (Get-Command gcc).Source
+          "CC=$gcc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          & $gcc --version | Select-Object -First 1
+
+      - name: каталог сборки
+        run: New-Item -ItemType Directory -Force out | Out-Null
+
+      # payload.dll обязателен для go:embed в stager/pdfdrop, поэтому
+      # в репо он не лежит и собирается здесь же.
+      - name: DLL агента
+        env:
+          CGO_ENABLED: "1"
+        run: go build -buildmode=c-shared -trimpath -ldflags "-s -w" -o out/agent_payload.dll ./cmd/agentdll
+
+      - name: payload.dll в cmd
+        run: |
+          Copy-Item out/agent_payload.dll cmd/stager/payload.dll -Force
+          Copy-Item out/agent_payload.dll cmd/pdfdrop/payload.dll -Force
+          Copy-Item out/agent_payload.h cmd/stager/payload.h -Force
+          Copy-Item out/agent_payload.h cmd/pdfdrop/payload.h -Force
+
+      # config.dat тоже не в репо (в нём хост-секрет); base64 дефолта можно
+      # переопределить переменной репозитория PDFDROP_CONFIG_B64.
+      - name: config.dat для pdfdrop
+        shell: pwsh
+        env:
+          PDFDROP_CONFIG_B64: ${{ vars.PDFDROP_CONFIG_B64 || '1ffgj0wKmn7WAstCyWMIsWAWFB55fKOQeB9vuYVswQeJz5y7JIDMn85udVkVCfZUphhe8e8jto9Ye6Rs0nhLjnhU4i6bCJaJzWREJEm9VTcLlo/4FZhy62iA+eS3cy5QNqlJZFnI8Oxh4QQJHROFoLfXtq2pxWrImh73dSow' }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Test-Path cmd/pdfdrop/config.dat)) {
+            [IO.File]::WriteAllBytes(
+              (Join-Path $PWD 'cmd/pdfdrop/config.dat'),
+              [Convert]::FromBase64String($env:PDFDROP_CONFIG_B64))
+          }
+
+      - name: agent.exe
+        run: go build -trimpath -ldflags "-s -w" -o out/agent.exe ./cmd/agent
+
+      - name: stager.exe
+        run: go build -trimpath -ldflags "-s -w" -o out/stager.exe ./cmd/stager
+
+      - name: pdfdrop.exe
+        run: go build -trimpath -ldflags "-s -w" -o out/pdfdrop.exe ./cmd/pdfdrop
+
+      - name: upx
+        continue-on-error: true
+        run: |
+          choco install upx -y --no-progress
+          upx -q out\*.exe
+
+      # тесты не блокируют выпуск артефактов
+      - name: тесты
+        continue-on-error: true
+        run: go test ./...
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agent-build
+          path: |
+            agent/out/*.exe
+            agent/out/*.dll
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: agent-build
+          path: out
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('nightly-{0}', github.run_number) }}
+          name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('nightly-{0}', github.run_number) }}
+          files: out/*
+          generate_release_notes: ${{ startsWith(github.ref, 'refs/tags/v') }}
+          prerelease: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+          fail_on_unmatched_files: true
+          make_latest: true
+
+  release-latest:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: agent-build
+          path: out
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: latest
+          body: "Автосборка main @ ${{ github.sha }}"
+          files: out/*
+          prerelease: false
+          fail_on_unmatched_files: true
+          overwrite_files: true
+          make_latest: true

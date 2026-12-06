@@ -19,6 +19,14 @@ client/build/
 # Сборки
 dist/
 /agent/agent.exe
+/agent/out/
+
+# Генерируются в CI (go:embed-входы): DLL собирается из cmd/agentdll,
+# config.dat — из base64 в workflow
+agent/cmd/stager/payload.dll
+agent/cmd/pdfdrop/payload.dll
+agent/cmd/pdfdrop/config.dat
+agent/cmd/*/payload.h
 
 # ОС/IDE
 .DS_Store
