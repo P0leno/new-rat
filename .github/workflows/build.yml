@@ -1,5 +1,8 @@
 name: build
 
+# Сборка на windows-latest: exe/DLL/stager/pdfdrop, upx, артефакты.
+# push в main → релиз latest (файлы перезаливаются), v* → релиз по тегу,
+# ручной запуск → nightly-<run_number>. payload.dll и config.dat генерируются здесь.
 on:
   push:
     branches: [main]
